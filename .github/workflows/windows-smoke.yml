@@ -19,9 +19,6 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: inst
 
-      # A virtual sound card, as GitHub's Windows machines have none.
-      - uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a # v1.0.5
-
       - name: Install
         shell: pwsh
         run: |
@@ -48,24 +45,26 @@ jobs:
             $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
             $bmp.Save("C:\shots\$name.png")
           }
-          Get-CimInstance Win32_SoundDevice | Select-Object Name, Status | Format-Table | Out-String | Write-Host
-          $p = Start-Process -FilePath C:\bugs\bugs-video-editor.exe -ArgumentList 'C:\media\phone.mp4' -PassThru
-          Start-Sleep 40
-          Shot '1-opened'
-          Write-Host "exited: $($p.HasExited)"
-          $ws = New-Object -ComObject WScript.Shell
-          $ws.AppActivate($p.Id) | Out-Null
-          Start-Sleep 2
-          [System.Windows.Forms.SendKeys]::SendWait(' ')
-          Start-Sleep 3
-          Shot '2-play-3s'
-          Start-Sleep 5
-          Shot '3-play-8s'
-          [System.Windows.Forms.SendKeys]::SendWait(' ')
-          Start-Sleep 2
-          Shot '4-paused'
-          Write-Host "exited: $($p.HasExited)"
-          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          $log = "$env:LOCALAPPDATA\BUGS\BUGS! Video Editor\shotcut-log.txt"
+          # a: as installed, on a machine with no sound card. b: with sound off.
+          foreach ($run in @(@{ name = 'a'; args = @('C:\media\phone.mp4') },
+                             @{ name = 'b'; args = @('--SDL_AUDIODRIVER', 'dummy', 'C:\media\phone.mp4') })) {
+            $p = Start-Process -FilePath C:\bugs\bugs-video-editor.exe -ArgumentList $run.args -PassThru
+            Start-Sleep 40
+            Shot "$($run.name)-1-opened"
+            $ws = New-Object -ComObject WScript.Shell
+            $ws.AppActivate($p.Id) | Out-Null
+            Start-Sleep 2
+            [System.Windows.Forms.SendKeys]::SendWait(' ')
+            Start-Sleep 3
+            Shot "$($run.name)-2-play-3s"
+            Start-Sleep 5
+            Shot "$($run.name)-3-play-8s"
+            Write-Host "$($run.name) exited: $($p.HasExited)"
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+            Start-Sleep 3
+            Copy-Item $log "C:\shots\$($run.name)-log.txt" -ErrorAction SilentlyContinue
+          }
 
       - name: Collect
         if: always()
