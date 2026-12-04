@@ -15,9 +15,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: windows-installer
-          run-id: 45954122811
+          run-id: 47265056518
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: inst
+
+      # A virtual sound card, as GitHub's Windows machines have none.
+      - uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a # v1.0.5
 
       - name: Install
         shell: pwsh
@@ -58,6 +61,9 @@ jobs:
           Shot '2-play-3s'
           Start-Sleep 5
           Shot '3-play-8s'
+          [System.Windows.Forms.SendKeys]::SendWait(' ')
+          Start-Sleep 2
+          Shot '4-paused'
           Write-Host "exited: $($p.HasExited)"
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
 
