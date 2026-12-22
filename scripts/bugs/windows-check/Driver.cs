@@ -98,6 +98,12 @@ public static class BugsInput
 
     [DllImport("user32.dll")]
     static extern int GetSystemMetrics(int index);
+    // SM_DIGITIZER and SM_MAXIMUMTOUCHES: what Windows says about touch.
+    public static string TouchInfo()
+    {
+        return "digitizer 0x" + GetSystemMetrics(94).ToString("X") + " touches " + GetSystemMetrics(95);
+    }
+
     public static string ScreenSize()
     {
         return GetSystemMetrics(0) + "x" + GetSystemMetrics(1);
