@@ -167,7 +167,7 @@ jobs:
         timeout-minutes: 40
         run: |
           PACKAGE="$(pwd)/build/Shotcut"
-          TESTS="test_simple_edit test_simple_collage test_bugs_mode test_simple_pipeline"
+          TESTS="test_simple_edit test_collage test_bugs_mode test_simple_pipeline"
           for t in $TESTS; do cp ~/build/src/shotcut/tests/$t.exe "$PACKAGE/"; done
           export PATH="$PACKAGE:$PATH"
           cd "$PACKAGE"
