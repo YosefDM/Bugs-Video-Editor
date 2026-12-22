@@ -664,7 +664,10 @@ function set_globals {
 
   #####
   # whisper.cpp
-  CONFIG[9]="cmake -B build -G Ninja -D CMAKE_INSTALL_PREFIX=$FINAL_INSTALL_DIR $CMAKE_DEBUG_FLAG -D BUILD_SHARED_LIBS=ON -D GGML_VULKAN=1 -D GGML_NATIVE=OFF -D WHISPER_BUILD_SERVER=OFF -D WHISPER_BUILD_TESTS=OFF"
+  # BUGS!: without its Vulkan backend, whose shaders stopped linking with MSYS2's GCC 16 in
+  # December 2026. Speech to text in Advanced then runs on the processor. Shotcut has since moved
+  # to MSYS2's whisper.cpp package.
+  CONFIG[9]="cmake -B build -G Ninja -D CMAKE_INSTALL_PREFIX=$FINAL_INSTALL_DIR $CMAKE_DEBUG_FLAG -D BUILD_SHARED_LIBS=ON -D GGML_VULKAN=0 -D GGML_NATIVE=OFF -D WHISPER_BUILD_SERVER=OFF -D WHISPER_BUILD_TESTS=OFF"
   if [ "$TARGET_ARCH" = "clangarm64" ]; then
     CONFIG[9]="${CONFIG[9]} -D GGML_BLAS=OFF"
   else
