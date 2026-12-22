@@ -162,7 +162,8 @@ jobs:
       - name: Build the tests
         shell: msys2 {0}
         run: |
-          cd build/src/shotcut
+          # The build script configures the app in MSYS2's home folder.
+          cd ~/build/src/shotcut
           cmake -D SHOTCUT_BUILD_TESTS=ON .
           ninja test_simple_edit test_simple_collage test_simple_pipeline test_bugs_mode
 
@@ -172,7 +173,7 @@ jobs:
         run: |
           PACKAGE="$(pwd)/build/Shotcut"
           TESTS="test_simple_edit test_simple_collage test_bugs_mode test_simple_pipeline"
-          for t in $TESTS; do cp "build/src/shotcut/tests/$t.exe" "$PACKAGE/"; done
+          for t in $TESTS; do cp ~/build/src/shotcut/tests/$t.exe "$PACKAGE/"; done
           export PATH="$PACKAGE:$PATH"
           cd "$PACKAGE"
           failed=""
