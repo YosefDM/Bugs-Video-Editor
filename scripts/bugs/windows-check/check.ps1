@@ -237,7 +237,12 @@ function Start-Bugs([string[]]$files, [hashtable]$environment = @{}, [bool]$keep
     $info = New-Object System.Diagnostics.ProcessStartInfo $Exe
     $info.UseShellExecute = $false
     $info.EnvironmentVariables['QT_SCALE_FACTOR'] = '1.5'
-    if ($Touch -ne '') { $info.EnvironmentVariables['BUGS_TOUCH'] = $Touch; $info.EnvironmentVariables['BUGS_TOUCH_LOG'] = '1' }
+    if ($Touch -eq 'nomousefromtouch') {
+        # Qt makes clicks from taps itself, instead of leaving it to Windows, whose clicks Qt Quick
+        # throws away.
+        $info.EnvironmentVariables['QT_QPA_PLATFORM'] = 'windows:altgr,nomousefromtouch'
+        $info.EnvironmentVariables['BUGS_TOUCH_LOG'] = '1'
+    } elseif ($Touch -ne '') { $info.EnvironmentVariables['BUGS_TOUCH'] = $Touch; $info.EnvironmentVariables['BUGS_TOUCH_LOG'] = '1' }
     foreach ($k in $environment.Keys) { $info.EnvironmentVariables[$k] = $environment[$k] }
     [void][System.Diagnostics.Process]::Start($info)
     $until = (Get-Date).AddSeconds(90)

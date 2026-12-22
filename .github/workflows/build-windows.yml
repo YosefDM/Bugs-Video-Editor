@@ -221,7 +221,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        touch: ['mouse', 'native']
+        touch: ['mouse', 'native', 'nomousefromtouch']
     steps:
       - uses: actions/checkout@v7
         with:
