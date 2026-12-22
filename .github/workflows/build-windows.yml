@@ -154,19 +154,14 @@ jobs:
 
       - name: Build BUGS!
         shell: msys2 {0}
+        env:
+          SHOTCUT_BUILD_TESTS: 'ON'
         run: BUGS_PART=app bash scripts/build-shotcut-msys2.sh
 
-      # Simple mode's tests, built for Windows and run with the libraries that ship: they save real
-      # videos and pictures with every tool and check them. Run from the package folder so they
-      # find MLT, Qt's plugins, melt and ffmpeg as the app does, then taken out before packing.
-      - name: Build the tests
-        shell: msys2 {0}
-        run: |
-          # The build script configures the app in MSYS2's home folder.
-          cd ~/build/src/shotcut
-          cmake -D SHOTCUT_BUILD_TESTS=ON .
-          ninja test_simple_edit test_simple_collage test_simple_pipeline test_bugs_mode
-
+      # Simple mode's tests, built with the app above and run with the libraries that ship: they
+      # save real videos and pictures with every tool and check them. Run from the package folder
+      # so they find MLT, Qt's plugins, melt and ffmpeg as the app does, then taken out before
+      # packing.
       - name: Run the tests on Windows
         shell: msys2 {0}
         timeout-minutes: 40

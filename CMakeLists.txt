@@ -90,7 +90,14 @@ if(UNIX AND NOT APPLE AND BUILD_MINIMAL_MEDIA_BACKEND)
   add_subdirectory(MinimalMediaBackend)
 endif()
 
-option(SHOTCUT_BUILD_TESTS "Build unit tests" OFF)
+# BUGS!: the Windows build turns the tests on with an environment variable, so they build with the
+# app before packaging removes the headers they need.
+if(DEFINED ENV{SHOTCUT_BUILD_TESTS})
+  set(SHOTCUT_BUILD_TESTS_DEFAULT $ENV{SHOTCUT_BUILD_TESTS})
+else()
+  set(SHOTCUT_BUILD_TESTS_DEFAULT OFF)
+endif()
+option(SHOTCUT_BUILD_TESTS "Build unit tests" ${SHOTCUT_BUILD_TESTS_DEFAULT})
 if(SHOTCUT_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
