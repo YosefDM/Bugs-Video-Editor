@@ -55,6 +55,10 @@ Rectangle {
                         required property var modelData
                         readonly property bool selected: simple.tab === modelData.id
 
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: modelData.label
+                        Accessible.selected: selected
+
                         width: (parent.width - 2) / 2
                         height: parent.height
                         radius: 9
@@ -114,6 +118,8 @@ Rectangle {
 
         // Add, or find the Finished folder to share from.
         Rectangle {
+            Accessible.role: Accessible.Button
+            Accessible.name: root.onOriginals ? "Add videos or photos" : "Open Finished folder"
             Layout.fillWidth: true
             Layout.preferredHeight: root.onOriginals ? 64 : 44
             radius: 12
@@ -224,6 +230,10 @@ Rectangle {
                     required property var modelData
                     readonly property bool selected: simple.filter === modelData.id
 
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Show " + modelData.label
+                    Accessible.checked: selected
+
                     width: filterLabel.implicitWidth + 28
                     height: 32
                     radius: 16
@@ -283,6 +293,9 @@ Rectangle {
 
                 required property var modelData
 
+                Accessible.role: Accessible.ListItem
+                Accessible.name: cell.modelData.name + (cell.modelData.missing ? ", missing" : "")
+                Accessible.selected: cell.modelData.selected
                 width: grid.cellWidth
                 height: grid.cellHeight
 
@@ -378,6 +391,8 @@ Rectangle {
                             radius: 11
                             color: "#D90B0C0E"
                             z: 2
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Take " + cell.modelData.name + " off the list"
 
                             Icon {
                                 anchors.centerIn: parent

@@ -210,3 +210,43 @@ jobs:
           name: windows-installer
           path: build/installer/bugs-video-editor-setup.exe
           if-no-files-found: error
+
+  # The installer on a clean Windows machine, used the way Levi uses BUGS!: every Simple mode
+  # feature with the mouse, a finger and the keyboard on a 1920 x 1080 screen at 150%, and every
+  # saved file checked. See scripts/bugs/windows-check/check.ps1.
+  check:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        touch: ['', 'native']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          sparse-checkout: scripts/bugs/windows-check
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installer
+          path: installer
+
+      - name: Install
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath installer\bugs-video-editor-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\bugs'
+          if (-not (Test-Path C:\bugs\bugs-video-editor.exe)) { throw 'BUGS! did not install' }
+
+      - name: Use every feature
+        shell: powershell
+        run: scripts\bugs\windows-check\check.ps1 -Out C:\check -App C:\bugs -Touch '${{ matrix.touch }}'
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-check${{ matrix.touch && format('-{0}', matrix.touch) || '' }}
+          path: C:\check
+          if-no-files-found: ignore

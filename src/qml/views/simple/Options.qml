@@ -69,6 +69,7 @@ Rectangle {
         TextField {
             id: input
 
+            Accessible.name: field.title
             Layout.fillWidth: true
             Layout.preferredHeight: field.strong ? 44 : 40
             color: root.t.text
@@ -115,6 +116,7 @@ Rectangle {
         Slider {
             id: slider
 
+            Accessible.name: lookSlider.title
             Layout.fillWidth: true
             from: lookSlider.from
             to: lookSlider.to
@@ -424,6 +426,8 @@ Rectangle {
                             }
 
                             Text {
+                                Accessible.role: Accessible.Button
+                                Accessible.name: text
                                 text: "Done"
                                 color: root.t.accent
                                 font.family: "Inter"
@@ -1120,6 +1124,8 @@ Rectangle {
                             spacing: 12
 
                             Text {
+                                Accessible.role: Accessible.Button
+                                Accessible.name: text
                                 text: collagePanel.pickingBackdrop ? "Cancel"
                                       : simple.collageBackdrop.length > 0 ? "Change" : "Choose one"
                                 color: root.t.accent
@@ -1136,6 +1142,8 @@ Rectangle {
                             }
 
                             Text {
+                                Accessible.role: Accessible.Button
+                                Accessible.name: text
                                 visible: simple.collageBackdrop.length > 0 && !collagePanel.pickingBackdrop
                                 text: "Take it away"
                                 color: root.t.danger
@@ -1173,6 +1181,8 @@ Rectangle {
                 }
 
                 Text {
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
                     text: "Back to my photos"
                     color: root.t.muted
                     font.family: "Inter"
@@ -1235,6 +1245,8 @@ Rectangle {
                 }
 
                 Text {
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
                     text: "Reset trim"
                     color: root.t.muted
                     font.family: "Inter"
@@ -1404,6 +1416,8 @@ Rectangle {
                             }
 
                             Text {
+                                Accessible.role: Accessible.Button
+                                Accessible.name: text
                                 text: "Put back"
                                 color: root.t.accent
                                 font.family: "Inter"
@@ -1627,6 +1641,9 @@ Rectangle {
                             required property int index
                             readonly property bool selected: index === simple.selectedHide
 
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Hidden part " + modelData.label + " " + (modelData.blur ? "Blur" : "Black")
+                            Accessible.checked: selected
                             Layout.fillWidth: true
                             Layout.preferredHeight: 36
                             radius: 8
@@ -2034,6 +2051,7 @@ Rectangle {
                         TextArea {
                             id: wordsInput
 
+                            Accessible.name: "Words"
                             Layout.fillWidth: true
                             Layout.minimumHeight: 64
                             wrapMode: TextEdit.Wrap
@@ -2184,6 +2202,9 @@ Rectangle {
                                 required property int index
                                 readonly property bool selected: textPanel.label && textPanel.label.size === index
 
+                                Accessible.role: Accessible.Button
+                                Accessible.name: "Size " + modelData
+                                Accessible.checked: selected
                                 width: (sizeRow.width - 16) / 3
                                 height: 40
                                 radius: 10
@@ -2210,6 +2231,8 @@ Rectangle {
                     }
 
                     Text {
+                        Accessible.role: Accessible.Button
+                        Accessible.name: text
                         text: "Remove this text"
                         color: root.t.danger
                         font.family: "Inter"

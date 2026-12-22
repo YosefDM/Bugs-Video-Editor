@@ -149,6 +149,45 @@ public static class BugsInput
         return all.ToString();
     }
 
+    // The title-bar menu, where Bugs mode adds its item.
+    [DllImport("user32.dll")]
+    static extern IntPtr GetSystemMenu(IntPtr hwnd, bool revert);
+    [DllImport("user32.dll")]
+    static extern int GetMenuItemCount(IntPtr menu);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetMenuString(IntPtr menu, uint item, System.Text.StringBuilder text, int max, uint flags);
+    [DllImport("user32.dll")]
+    static extern uint GetMenuItemID(IntPtr menu, int pos);
+    [DllImport("user32.dll")]
+    static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    public static string SystemMenu(IntPtr hwnd)
+    {
+        IntPtr menu = GetSystemMenu(hwnd, false);
+        if (menu == IntPtr.Zero)
+            return "";
+        System.Text.StringBuilder all = new System.Text.StringBuilder();
+        int count = GetMenuItemCount(menu);
+        for (int i = 0; i < count; i++) {
+            System.Text.StringBuilder text = new System.Text.StringBuilder(256);
+            GetMenuString(menu, (uint) i, text, 256, 0x400);
+            all.Append(GetMenuItemID(menu, i).ToString("X") + "=" + text + "|");
+        }
+        return all.ToString();
+    }
+
+    public static bool SysCommand(IntPtr hwnd, int id)
+    {
+        return PostMessage(hwnd, 0x0112, new IntPtr(id), IntPtr.Zero);
+    }
+
+    public static bool Front(IntPtr hwnd)
+    {
+        return SetForegroundWindow(hwnd);
+    }
+
     // A finger, as on Levi's touch screen.
     [StructLayout(LayoutKind.Sequential)]
     public struct POINT { public int x; public int y; }

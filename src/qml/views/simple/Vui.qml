@@ -79,6 +79,8 @@ Shotcut.VuiBase {
         Rectangle {
             id: box
 
+            Accessible.role: Accessible.Grip
+            Accessible.name: "Crop box"
             x: root.cropX
             y: root.cropY
             width: root.cropW
@@ -233,6 +235,8 @@ Shotcut.VuiBase {
         Rectangle {
             id: hideBox
 
+            Accessible.role: Accessible.Grip
+            Accessible.name: "Hide box"
             x: hideLayer.ax
             y: hideLayer.ay
             width: hideLayer.aw
@@ -337,6 +341,9 @@ Shotcut.VuiBase {
                 required property int index
                 readonly property var modelData: simple.labels[index] || ({ index: index, text: "", x: 0.5, y: 0.5, size: 1, color: "#FFFFFF", family: "Inter" })
                 readonly property bool selected: modelData.index === simple.selectedLabel
+
+                Accessible.role: Accessible.Grip
+                Accessible.name: "Words on the picture: " + modelData.text
                 readonly property int px: Math.max(8, Math.round(simple.labelFontFraction(modelData.size) * labelLayer.shorter))
 
                 width: words.implicitWidth

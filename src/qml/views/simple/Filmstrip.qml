@@ -363,6 +363,10 @@ Item {
         color: strip.t.trim
         Accessible.role: Accessible.Slider
         Accessible.name: "Start of the video"
+        // Where it is, in frames, for screen readers and the Windows check.
+        readonly property real value: simple.trimStart
+        readonly property real minimumValue: 0
+        readonly property real maximumValue: strip.frames
 
         Rectangle {
             anchors.centerIn: parent
@@ -397,6 +401,10 @@ Item {
         color: strip.t.trim
         Accessible.role: Accessible.Slider
         Accessible.name: "End of the video"
+        // Where it is, in frames, for screen readers and the Windows check.
+        readonly property real value: simple.trimEnd
+        readonly property real minimumValue: 0
+        readonly property real maximumValue: strip.frames
 
         Rectangle {
             anchors.centerIn: parent
@@ -431,6 +439,10 @@ Item {
         height: strip.height + 28
         Accessible.role: Accessible.Slider
         Accessible.name: "Where the video is"
+        // Where it is, in frames, for screen readers and the Windows check.
+        readonly property real value: simple.playhead
+        readonly property real minimumValue: 0
+        readonly property real maximumValue: strip.frames
 
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
