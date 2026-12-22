@@ -92,7 +92,55 @@ public static class BugsInput
         mode.dmPelsWidth = width;
         mode.dmPelsHeight = height;
         mode.dmFields = 0x80000 | 0x100000;
-        return ChangeDisplaySettings(ref mode, 0);
+        // CDS_UPDATEREGISTRY, so it stays.
+        return ChangeDisplaySettings(ref mode, 1);
+    }
+
+    [DllImport("user32.dll")]
+    static extern int GetSystemMetrics(int index);
+    public static string ScreenSize()
+    {
+        return GetSystemMetrics(0) + "x" + GetSystemMetrics(1);
+    }
+
+    public static string Modes()
+    {
+        System.Text.StringBuilder text = new System.Text.StringBuilder();
+        DEVMODE mode = new DEVMODE();
+        mode.dmSize = (short) Marshal.SizeOf(typeof(DEVMODE));
+        for (int i = 0; EnumDisplaySettings(null, i, ref mode) && i < 400; i++)
+            text.Append(mode.dmPelsWidth + "x" + mode.dmPelsHeight + "@" + mode.dmBitsPerPel + " ");
+        return text.ToString();
+    }
+
+    // Top-level windows, with the process that owns each.
+    delegate bool EnumProc(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")]
+    static extern bool EnumWindows(EnumProc proc, IntPtr data);
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int max);
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")]
+    static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+    public static string Windows()
+    {
+        System.Text.StringBuilder all = new System.Text.StringBuilder();
+        EnumWindows(delegate (IntPtr hwnd, IntPtr data) {
+            if (!IsWindowVisible(hwnd))
+                return true;
+            uint pid;
+            GetWindowThreadProcessId(hwnd, out pid);
+            System.Text.StringBuilder title = new System.Text.StringBuilder(256);
+            GetWindowText(hwnd, title, 256);
+            RECT r;
+            GetWindowRect(hwnd, out r);
+            all.Append(pid + " '" + title + "' " + r.left + "," + r.top + "," + r.right + "," + r.bottom + "\n");
+            return true;
+        }, IntPtr.Zero);
+        return all.ToString();
     }
 
     // A finger, as on Levi's touch screen.
