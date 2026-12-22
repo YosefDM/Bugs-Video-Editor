@@ -221,7 +221,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        touch: ['', 'native']
+        touch: ['mouse', 'native']
     steps:
       - uses: actions/checkout@v7
         with:
@@ -247,6 +247,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: windows-check${{ matrix.touch && format('-{0}', matrix.touch) || '' }}
+          name: windows-check-${{ matrix.touch }}
           path: C:\check
           if-no-files-found: ignore
