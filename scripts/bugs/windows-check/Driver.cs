@@ -225,6 +225,22 @@ public static class BugsInput
             return false;
         if (!Touch(x, y, Down | InRange | InContact))
             return false;
+        // A real finger reports a few frames while down.
+        for (int i = 0; i < 4; i++) {
+            Thread.Sleep(20);
+            Touch(x, y, Update | InRange | InContact);
+        }
+        Thread.Sleep(20);
+        return Touch(x, y, Up);
+    }
+
+    // As TouchTap, with no frames between down and up.
+    public static bool TouchTapQuick(int x, int y)
+    {
+        if (!TouchReady())
+            return false;
+        if (!Touch(x, y, Down | InRange | InContact))
+            return false;
         Thread.Sleep(90);
         return Touch(x, y, Up);
     }
