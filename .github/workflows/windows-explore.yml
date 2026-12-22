@@ -13,12 +13,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: windows-installer
-          run-id: 47265056518
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: inst
+      # The newest installer built from this branch.
+      - name: Get the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $run = gh run list --repo $env:GITHUB_REPOSITORY --branch bugs/windows-checks --workflow build-windows.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId'
+          Write-Host "installer from run $run"
+          gh run download $run --repo $env:GITHUB_REPOSITORY -n windows-installer -D inst
       - name: Install
         shell: pwsh
         run: |
