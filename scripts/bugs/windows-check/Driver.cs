@@ -1,0 +1,198 @@
+// Real input for checking BUGS! on Windows: the mouse, a finger on a touch screen, and the
+// screen's size. Loaded by check.ps1 with Add-Type, so it keeps to C# 5 for Windows PowerShell.
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+public static class BugsInput
+{
+    [DllImport("user32.dll")]
+    static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")]
+    static extern void mouse_event(uint flags, int dx, int dy, int data, UIntPtr extra);
+    const uint LeftDown = 0x02, LeftUp = 0x04, Wheel = 0x0800;
+
+    public static void Click(int x, int y)
+    {
+        SetCursorPos(x, y);
+        Thread.Sleep(120);
+        mouse_event(LeftDown, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(70);
+        mouse_event(LeftUp, 0, 0, 0, UIntPtr.Zero);
+    }
+
+    public static void Drag(int x1, int y1, int x2, int y2, int steps)
+    {
+        SetCursorPos(x1, y1);
+        Thread.Sleep(120);
+        mouse_event(LeftDown, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(80);
+        for (int i = 1; i <= steps; i++) {
+            SetCursorPos(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps);
+            Thread.Sleep(20);
+        }
+        Thread.Sleep(80);
+        mouse_event(LeftUp, 0, 0, 0, UIntPtr.Zero);
+    }
+
+    public static void Scroll(int x, int y, int clicks)
+    {
+        SetCursorPos(x, y);
+        Thread.Sleep(100);
+        mouse_event(Wheel, 0, 0, 120 * clicks, UIntPtr.Zero);
+    }
+
+    // The screen: Levi's laptop is 1920 x 1080.
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public struct DEVMODE
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion;
+        public short dmDriverVersion;
+        public short dmSize;
+        public short dmDriverExtra;
+        public int dmFields;
+        public int dmPositionX;
+        public int dmPositionY;
+        public int dmDisplayOrientation;
+        public int dmDisplayFixedOutput;
+        public short dmColor;
+        public short dmDuplex;
+        public short dmYResolution;
+        public short dmTTOption;
+        public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel;
+        public int dmPelsWidth;
+        public int dmPelsHeight;
+        public int dmDisplayFlags;
+        public int dmDisplayFrequency;
+        public int dmICMMethod;
+        public int dmICMIntent;
+        public int dmMediaType;
+        public int dmDitherType;
+        public int dmReserved1;
+        public int dmReserved2;
+        public int dmPanningWidth;
+        public int dmPanningHeight;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Ansi)]
+    static extern bool EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
+    [DllImport("user32.dll", CharSet = CharSet.Ansi)]
+    static extern int ChangeDisplaySettings(ref DEVMODE devMode, int flags);
+
+    // 0 when it worked.
+    public static int SetResolution(int width, int height)
+    {
+        DEVMODE mode = new DEVMODE();
+        mode.dmSize = (short) Marshal.SizeOf(typeof(DEVMODE));
+        if (!EnumDisplaySettings(null, -1, ref mode))
+            return -100;
+        mode.dmPelsWidth = width;
+        mode.dmPelsHeight = height;
+        mode.dmFields = 0x80000 | 0x100000;
+        return ChangeDisplaySettings(ref mode, 0);
+    }
+
+    // A finger, as on Levi's touch screen.
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT { public int x; public int y; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int left; public int top; public int right; public int bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINTER_INFO
+    {
+        public int pointerType;
+        public uint pointerId;
+        public uint frameId;
+        public uint pointerFlags;
+        public IntPtr sourceDevice;
+        public IntPtr hwndTarget;
+        public POINT ptPixelLocation;
+        public POINT ptHimetricLocation;
+        public POINT ptPixelLocationRaw;
+        public POINT ptHimetricLocationRaw;
+        public uint dwTime;
+        public uint historyCount;
+        public int inputData;
+        public uint dwKeyStates;
+        public ulong performanceCount;
+        public int buttonChangeType;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINTER_TOUCH_INFO
+    {
+        public POINTER_INFO pointerInfo;
+        public uint touchFlags;
+        public uint touchMask;
+        public RECT rcContact;
+        public RECT rcContactRaw;
+        public uint orientation;
+        public uint pressure;
+    }
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool InitializeTouchInjection(uint maxCount, uint mode);
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool InjectTouchInput(uint count, [In] POINTER_TOUCH_INFO[] contacts);
+
+    const uint InRange = 0x2, InContact = 0x4, Down = 0x10000, Update = 0x20000, Up = 0x40000;
+    static bool s_touchReady;
+    public static int LastError;
+
+    public static bool TouchReady()
+    {
+        if (!s_touchReady) {
+            s_touchReady = InitializeTouchInjection(1, 1);
+            if (!s_touchReady)
+                LastError = Marshal.GetLastWin32Error();
+        }
+        return s_touchReady;
+    }
+
+    static bool Touch(int x, int y, uint flags)
+    {
+        POINTER_TOUCH_INFO contact = new POINTER_TOUCH_INFO();
+        contact.pointerInfo.pointerType = 2; // PT_TOUCH
+        contact.pointerInfo.pointerId = 0;
+        contact.pointerInfo.pointerFlags = flags;
+        contact.pointerInfo.ptPixelLocation.x = x;
+        contact.pointerInfo.ptPixelLocation.y = y;
+        contact.touchMask = 0x1 | 0x2 | 0x4;
+        contact.orientation = 90;
+        contact.pressure = 32000;
+        contact.rcContact.left = x - 4;
+        contact.rcContact.right = x + 4;
+        contact.rcContact.top = y - 4;
+        contact.rcContact.bottom = y + 4;
+        bool ok = InjectTouchInput(1, new POINTER_TOUCH_INFO[] { contact });
+        if (!ok)
+            LastError = Marshal.GetLastWin32Error();
+        return ok;
+    }
+
+    public static bool TouchTap(int x, int y)
+    {
+        if (!TouchReady())
+            return false;
+        if (!Touch(x, y, Down | InRange | InContact))
+            return false;
+        Thread.Sleep(90);
+        return Touch(x, y, Up);
+    }
+
+    public static bool TouchDrag(int x1, int y1, int x2, int y2, int steps)
+    {
+        if (!TouchReady())
+            return false;
+        if (!Touch(x1, y1, Down | InRange | InContact))
+            return false;
+        Thread.Sleep(60);
+        for (int i = 1; i <= steps; i++) {
+            Touch(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps, Update | InRange | InContact);
+            Thread.Sleep(16);
+        }
+        Thread.Sleep(60);
+        return Touch(x2, y2, Up);
+    }
+}

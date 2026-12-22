@@ -156,6 +156,45 @@ jobs:
         shell: msys2 {0}
         run: BUGS_PART=app bash scripts/build-shotcut-msys2.sh
 
+      # Simple mode's tests, built for Windows and run with the libraries that ship: they save real
+      # videos and pictures with every tool and check them. Run from the package folder so they
+      # find MLT, Qt's plugins, melt and ffmpeg as the app does, then taken out before packing.
+      - name: Build the tests
+        shell: msys2 {0}
+        run: |
+          cd build/src/shotcut
+          cmake -D SHOTCUT_BUILD_TESTS=ON .
+          ninja test_simple_edit test_simple_collage test_simple_pipeline test_bugs_mode
+
+      - name: Run the tests on Windows
+        shell: msys2 {0}
+        timeout-minutes: 40
+        run: |
+          PACKAGE="$(pwd)/build/Shotcut"
+          TESTS="test_simple_edit test_simple_collage test_bugs_mode test_simple_pipeline"
+          for t in $TESTS; do cp "build/src/shotcut/tests/$t.exe" "$PACKAGE/"; done
+          export PATH="$PACKAGE:$PATH"
+          cd "$PACKAGE"
+          failed=""
+          for t in $TESTS; do
+            echo "::group::$t"
+            ./$t.exe -o "../$t.txt,txt" -o -,txt || failed="$failed $t"
+            echo "::endgroup::"
+          done
+          for t in $TESTS; do rm -f "$PACKAGE/$t.exe"; done
+          if [ -n "$failed" ]; then
+            echo "::error::Failed on Windows:$failed"
+            exit 1
+          fi
+
+      - name: Keep the test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-test-results
+          path: build/test_*.txt
+          if-no-files-found: ignore
+
       # The runner's own Inno Setup. Packing takes a few minutes; anything longer is a hang.
       - name: Build the installer
         shell: pwsh

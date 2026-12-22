@@ -1,0 +1,35 @@
+# One-off, removed once the Windows check is written: what the runner allows.
+name: Windows explore
+on:
+  push:
+    branches: [bugs/windows-checks]
+    paths: ['scripts/bugs/windows-check/**', '.github/workflows/windows-explore.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  explore:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installer
+          run-id: 47265056518
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: inst
+      - name: Install
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath inst\bugs-video-editor-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\bugs'
+          New-Item -ItemType Directory -Force C:\media | Out-Null
+          & C:\bugs\ffmpeg.exe -v error -y -f lavfi -i testsrc2=size=1280x720:rate=30:duration=20 -f lavfi -i sine=frequency=440:duration=20 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest C:\media\phone.mp4
+      - name: Explore
+        shell: powershell
+        run: scripts\bugs\windows-check\explore.ps1 -Out C:\check
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: explore
+          path: C:\check
