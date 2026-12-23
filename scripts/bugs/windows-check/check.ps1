@@ -79,19 +79,30 @@ function Hwnd() {
     return [IntPtr]::Zero
 }
 
+# True when a click on the control's middle lands on it: inside the window, and, in the side
+# panel, above the note at its foot that the panel scrolls under.
+function OnScreen($e, $wr) {
+    try {
+        $c = $e.Current
+        if ($c.IsOffscreen) { return $false }
+        $r = $c.BoundingRectangle
+        if ($r.Width -le 0 -or $r.Height -le 0 -or [double]::IsInfinity($r.X)) { return $false }
+        $x = $r.X + $r.Width / 2; $y = $r.Y + $r.Height / 2
+        if ($x -lt $wr.X -or $x -gt $wr.X + $wr.Width -or $y -lt $wr.Y + 30 -or $y -gt $wr.Y + $wr.Height - 8) { return $false }
+        $inPanel = $x -gt $wr.X + $wr.Width - 470
+        if ($inPanel -and $y -gt $wr.Y + $wr.Height - 175 -and $c.Name -notlike 'Your original*') { return $false }
+        return $true
+    } catch { return $false }
+}
+
 # All controls of BUGS! now on screen.
 function Controls() {
     $w = Win
     if (-not $w) { return @() }
+    $wr = $w.Current.BoundingRectangle
     $list = New-Object System.Collections.ArrayList
     foreach ($e in $w.FindAll($scope::Descendants, $trueCondition)) {
-        try {
-            $c = $e.Current
-            if ($c.IsOffscreen) { continue }
-            $r = $c.BoundingRectangle
-            if ($r.Width -le 0 -or $r.Height -le 0 -or $r.X -lt -100) { continue }
-            [void]$list.Add($e)
-        } catch {}
+        if (OnScreen $e $wr) { [void]$list.Add($e) }
     }
     return $list
 }
@@ -120,8 +131,8 @@ function RegionOf([string]$pattern, [double]$grow = 0.0) {
     $e = Find $pattern 3; $p = Find 'The picture' 3
     if (-not $e -or -not $p) { return '1:1:0:0' }
     $r = $e.Current.BoundingRectangle; $f = $p.Current.BoundingRectangle
-    $x = [Math]::Max(0, ($r.X - $f.X) / $f.Width - $grow); $y = [Math]::Max(0, ($r.Y - $f.Y) / $f.Height - $grow)
-    $w = [Math]::Min(1 - $x, $r.Width / $f.Width + 2 * $grow); $h = [Math]::Min(1 - $y, $r.Height / $f.Height + 2 * $grow)
+    $x = [Math]::Max([double]0, [double](($r.X - $f.X) / $f.Width - $grow)); $y = [Math]::Max([double]0, [double](($r.Y - $f.Y) / $f.Height - $grow))
+    $w = [Math]::Min([double](1 - $x), [double]($r.Width / $f.Width + 2 * $grow)); $h = [Math]::Min([double](1 - $y), [double]($r.Height / $f.Height + 2 * $grow))
     return ('{0:F4}:{1:F4}:{2:F4}:{3:F4}' -f $w, $h, $x, $y)
 }
 
@@ -196,14 +207,14 @@ function Reveal([string]$pattern) {
     $lastY = $null; $stuck = 0
     for ($i = 0; $i -lt 14; $i++) {
         $hidden = $null
+        $wr = $w.Current.BoundingRectangle
         foreach ($e in $w.FindAll($scope::Descendants, $trueCondition)) {
-            try { if ($e.Current.Name -like $pattern) { if (-not $e.Current.IsOffscreen) { return $e }; $hidden = $e } } catch {}
+            try { if ($e.Current.Name -like $pattern) { if (OnScreen $e $wr) { return $e }; $hidden = $e } } catch {}
         }
         if (-not $hidden) { return $null }
         $r = $hidden.Current.BoundingRectangle
         if ($lastY -ne $null -and $r.Y -eq $lastY) { $stuck++; if ($stuck -ge 2) { return $null } } else { $stuck = 0 }
         $lastY = $r.Y
-        $wr = $w.Current.BoundingRectangle
         # The side panel on the right, or the library on the left.
         $x = if ($r.X -gt $wr.X + $wr.Width / 2) { [int]($wr.X + $wr.Width - 200) } else { [int]($wr.X + 200) }
         $y = [int]($wr.Y + $wr.Height / 2)
@@ -374,10 +385,26 @@ function Quit-Bugs() {
     Stop-Bugs
 }
 
-function Open-File([string]$name) {
+function Open-File([string]$name, [int]$wait = 40) {
     if (-not (Click $name 15)) { return $false }
-    # The editor is ready when its tools show.
-    return (Find 'Trim' 30) -ne $null -or (Find 'Crop' 5) -ne $null
+    $until = (Get-Date).AddSeconds($wait)
+    while ((Get-Date) -lt $until) {
+        if ((IsOn $name) -eq $true) {
+            if ($name -match '\.(jpg|jpeg|png|heic|heif|webp|bmp|tif|tiff)$' -or (Exists 'Play') -or (Exists 'Pause')) { Start-Sleep 1; return $true }
+        }
+        Start-Sleep 1
+    }
+    return $false
+}
+
+# Waits for a file opened another way (the command line, a drop) to be the open one.
+function Opened([string]$name, [int]$wait = 60) {
+    $until = (Get-Date).AddSeconds($wait)
+    while ((Get-Date) -lt $until) {
+        if ((IsOn $name) -eq $true) { Start-Sleep 2; return $true }
+        Start-Sleep 1
+    }
+    return $false
 }
 
 function Tool([string]$name) { return Click $name }
@@ -542,7 +569,7 @@ Section 'library' {
         Keys '%n'; Keys "$Media\noisy.mp4"; Keys '{ENTER}'; Start-Sleep 8
         Front
         Check 'the file added in the dialog is in Originals' (Exists 'noisy.mp4')
-        Check 'and it is open' ((Find 'Trim' 10) -ne $null)
+        Check 'and it is open' (Opened 'noisy.mp4' 30)
     }
 }
 
@@ -879,23 +906,42 @@ Section 'header' {
 }
 
 Section 'usb' {
-    # A USB stick that comes back as another drive letter.
-    $stick = 'C:\usbstick'
-    New-Item -ItemType Directory -Force $stick | Out-Null
-    Copy-Item "$Media\clip.mp4" "$stick\wedding.mp4" -Force
-    cmd /c "subst X: /d" 2>$null | Out-Null; cmd /c "subst Y: /d" 2>$null | Out-Null
-    cmd /c "subst X: $stick" | Out-Null
-    [void](Start-Bugs @() @{} $false $true @('X:\wedding.mp4'))
-    Check 'a file on drive X: opens' ((Find 'Trim' 20) -ne $null -and (Exists 'wedding.mp4'))
-    Quit-Bugs
-    cmd /c "subst X: /d" | Out-Null; cmd /c "subst Y: $stick" | Out-Null
-    [void](Start-Bugs @() @{} $true)
-    Start-Sleep 12
-    $tile = Find 'wedding.mp4*'
-    Check 'the same stick as Y: is found again, not Missing' ($tile -and $tile.Current.Name -eq 'wedding.mp4') $(if ($tile) { $tile.Current.Name })
-    Check 'and it opens' (Open-File 'wedding.mp4')
-    Stop-Bugs
-    cmd /c "subst Y: /d" | Out-Null
+    # A USB stick: a small virtual disk, which Windows treats as a drive of its own, at X:.
+    $vhd = 'C:\usbstick.vhdx'
+    function Diskpart([string]$commands) {
+        $commands | Out-File -Encoding ascii "$env:TEMP\diskpart.txt"
+        & diskpart /s "$env:TEMP\diskpart.txt" | Out-String
+    }
+    Remove-Item $vhd -Force -ErrorAction SilentlyContinue
+    $made = Diskpart "create vdisk file=`"$vhd`" maximum=300 type=expandable`r`nselect vdisk file=`"$vhd`"`r`nattach vdisk`r`ncreate partition primary`r`nformat fs=ntfs quick label=STICK`r`nassign letter=X"
+    Start-Sleep 4
+    Check 'a USB-like drive X: is ready' (Test-Path 'X:\') $(if (-not (Test-Path 'X:\')) { $made })
+    if (Test-Path 'X:\') {
+        Copy-Item "$Media\clip.mp4" 'X:\wedding.mp4' -Force
+        [void](Start-Bugs @() @{} $false $true @('X:\wedding.mp4'))
+        Check 'a file on drive X: opens' (Opened 'wedding.mp4')
+        [void](Click 'Close')
+        # Pulled out: the tile says so.
+        [void](Diskpart "select vdisk file=`"$vhd`"`r`ndetach vdisk")
+        Start-Sleep 14
+        Check 'with the stick taken out, the tile shows Missing' (Exists 'wedding.mp4, missing') (NameOf 'wedding.mp4*')
+        [void](Click 'wedding.mp4, missing'); Start-Sleep 1
+        Check 'tapping it says it cannot be found' ((Toast) -like "*can't find*") (Toast)
+        # Put back, at another letter, as in another USB port.
+        [void](Diskpart "select vdisk file=`"$vhd`"`r`nattach vdisk")
+        Start-Sleep 4
+        [void](Diskpart "select volume X`r`nremove letter=X`r`nassign letter=Y")
+        Start-Sleep 4
+        Check 'the stick is back as Y:' ((Test-Path 'Y:\wedding.mp4') -and -not (Test-Path 'X:\'))
+        Start-Sleep 14
+        Check 'the file is found again on Y:, not Missing' (Exists 'wedding.mp4') (NameOf 'wedding.mp4*')
+        Check 'and it opens from there' (Open-File 'wedding.mp4')
+        Quit-Bugs
+        [void](Start-Bugs @() @{} $true)
+        Check 'after starting again it is still found' (Exists 'wedding.mp4') (NameOf 'wedding.mp4*')
+        Stop-Bugs
+        [void](Diskpart "select vdisk file=`"$vhd`"`r`ndetach vdisk")
+    }
 }
 
 Section 'touch' {
@@ -1169,7 +1215,7 @@ Section 'files' {
     [void](Click 'Finished')
     $name = if ($saved) { Split-Path $saved -Leaf } else { '' }
     Check 'the saved video is in Finished' ($name -ne '' -and (Exists $name)) $name
-    if ($name) { [void](Click $name); Check 'tapping it in Finished opens it' ((Find 'Trim' 15) -ne $null) }
+    if ($name) { [void](Click $name); Check 'tapping it in Finished opens it' (Opened $name 30) }
     # Closing BUGS! and starting it again keeps both lists.
     $w = Win; try { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch {}
     Start-Sleep 2; if (Exists 'Close anyway') { [void](Click 'Close anyway') }; Start-Sleep 3
@@ -1198,7 +1244,7 @@ Section 'dragdrop' {
         $t = if ($target) { Centre $target } else { @(1400, 500) }
         [BugsInput]::DragSlowly($c[0], $c[1], $t[0], $t[1]); Start-Sleep 6
         Check 'a file dragged from Explorer onto BUGS! is added' (Exists 'dropped.mp4')
-        Check 'and opens' ((Find 'Trim' 10) -ne $null)
+        Check 'and opens' (Opened 'dropped.mp4' 20)
     }
     if ($explorer) { try { $explorer.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch {} }
 }
@@ -1211,7 +1257,7 @@ Section 'heic' {
     if (Test-Path $heic) {
         $script:fingerprints[$heic] = (Get-FileHash $heic).Hash
         [void](Start-Bugs @() @{} $false $true @($heic))
-        Check 'an iPhone photo opens' (((Find 'Crop' 30) -ne $null) -and (Exists 'iphone.heic'))
+        Check 'an iPhone photo opens' (Opened 'iphone.heic' 90)
         [void](Tool 'Crop'); [void](Click 'Rotate')
         $saved = Finish 120
         if ($saved) { $i = ImageSize $saved; Check 'it saves as a full-size picture' (($i[0] -eq 1440) -and ($i[1] -eq 2560)) "$($i[0])x$($i[1]) $(Split-Path $saved -Leaf)" } else { Check 'the iPhone photo saves' $false }

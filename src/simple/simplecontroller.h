@@ -521,6 +521,7 @@ private:
     QString m_lastCoalesceKey;
     QHash<QString, Session> m_sessions;
     QHash<QString, Simple::Edit> m_savedEdits; // what each file looked like when last finished
+    QSet<QString> m_missingOriginals;          // as last shown, so a change redraws the list
     QString m_tool{QStringLiteral("trim")};
     Simple::Range m_selection;
     QStringList m_filmstrip;

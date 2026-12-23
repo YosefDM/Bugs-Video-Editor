@@ -229,8 +229,19 @@ void SimpleController::findMovedOriginals()
             break;
         }
     }
+    // A USB stick taken out or put back: the tiles show Missing, or stop showing it, straight
+    // away rather than the next time the list happens to be redrawn.
+    QSet<QString> missing;
+    for (const auto &path : std::as_const(m_originals)) {
+        if (!QFileInfo::exists(path))
+            missing.insert(path);
+    }
+    const bool missingChanged = missing != m_missingOriginals;
+    m_missingOriginals = missing;
     if (anyMoved) {
         saveLibrary();
+        emit libraryChanged();
+    } else if (missingChanged) {
         emit libraryChanged();
     }
     // The open file was the one gone missing: show it from where it is now.
