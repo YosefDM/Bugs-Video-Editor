@@ -28,6 +28,7 @@
 #include <QFontMetricsF>
 #include <QImageReader>
 #include <QLinearGradient>
+#include <QMutex>
 #include <QPainter>
 #include <QPainterPath>
 #include <QProcess>
@@ -109,6 +110,13 @@ QString heicWorkingCopy(const QString &path)
     const QString target = QDir(cacheDir()).filePath(hashFor(path) + QStringLiteral(".png"));
     if (QFileInfo::exists(target))
         return target;
+    // Adding a photo makes its thumbnail and opens it at the same time, on two threads. Making the
+    // copy twice at once had one of them fail on Windows, and then the photo did not open, so
+    // they take turns, and the second finds the copy made.
+    static QMutex making;
+    QMutexLocker lock(&making);
+    if (QFileInfo::exists(target))
+        return target;
     QImageReader reader(path);
     reader.setAutoTransform(true);
     if (reader.canRead()) {
@@ -139,7 +147,10 @@ QString heicWorkingCopy(const QString &path)
         QFile::remove(partial);
         return QString();
     }
-    return QFile::rename(partial, target) ? target : QString();
+    if (QFile::rename(partial, target) || QFileInfo::exists(target))
+        return target;
+    QFile::remove(partial);
+    return QString();
 }
 
 // Finds which stream index in the file is the video being used.

@@ -424,6 +424,10 @@ function Quit-Bugs() {
 }
 
 function Open-File([string]$name, [int]$wait = 40) {
+    if (-not (Find $name 3)) {
+        # After Finish, BUGS! shows Finished; the file is in Originals, under All.
+        [void](Click 'Originals' 3); [void](Click 'Show All' 3)
+    }
     if (-not (Click $name 15)) { return $false }
     $until = (Get-Date).AddSeconds($wait)
     while ((Get-Date) -lt $until) {
@@ -561,6 +565,13 @@ Section 'start' {
     Check 'welcome offers to add videos or photos' (Exists 'Add videos or photos')
     Stop-Bugs
     Check 'BUGS! opens with files in Originals' (Start-Bugs $AllMedia)
+    $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $wr = (Win).Current.BoundingRectangle
+    Check 'the window fits above the taskbar' (($wr.Bottom -le $work.Bottom + 10) -and ($wr.Top -ge $work.Top - 10)) "window $wr, room $work"
+    # Still so after starting again, from the size it was left at.
+    Quit-Bugs; [void](Start-Bugs $AllMedia @{} $true)
+    $wr = (Win).Current.BoundingRectangle
+    Check 'and when it starts again' (($wr.Bottom -le $work.Bottom + 10) -and ($wr.Top -ge $work.Top - 10)) "window $wr, room $work"
     foreach ($f in @('clip.mp4', 'photo1.jpg', 'tape.mp4')) { Check "Originals lists $f" (Exists $f) }
 }
 
@@ -1273,17 +1284,20 @@ Section 'dragdrop' {
     try { $t = $bugs.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(600, 40); $t.Resize(1300, 980) } catch {}
     Start-Sleep 2
     $source = Join-Path $PSScriptRoot 'dragsource.ps1'
-    $drag = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $source, "$Media\drop\dropped.mp4") -PassThru
+    $report = "$Out\dragsource.txt"
+    $drag = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $source, "$Media\drop\dropped.mp4", $report) -PassThru
     Start-Sleep 5
     $form = Windows | Where-Object { try { $_.Current.Name -eq 'Drag this file' } catch { $false } } | Select-Object -First 1
     Check 'a window to drag the file from is open' ($form -ne $null)
     if ($form) {
         $f = $form.Current.BoundingRectangle
-        $target = Find 'The picture' 3
-        $t = if ($target) { Centre $target } else { @(1300, 500) }
+        # Onto the library, under its buttons, where a person drops files.
+        $add = Find 'Add videos or photos' 3
+        $t = if ($add) { $a = $add.Current.BoundingRectangle; @([int]($a.X + $a.Width / 2), [int]($a.Y + $a.Height + 260)) } else { @(800, 700) }
         [BugsInput]::DragSlowly([int]($f.X + $f.Width / 2), [int]($f.Y + $f.Height / 2), $t[0], $t[1]); Start-Sleep 6
         Front
-        Check 'a file dragged onto BUGS! is added' (Exists 'dropped.mp4')
+        $how = (Get-Content $report -ErrorAction SilentlyContinue) -join ', '
+        Check 'a file dragged onto BUGS! is added' (Exists 'dropped.mp4') "drag: $how, dropped at $($t[0]),$($t[1])"
         Check 'and opens' (Opened 'dropped.mp4' 20)
     }
     if (-not $drag.HasExited) { Stop-Process -Id $drag.Id -Force }

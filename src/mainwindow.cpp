@@ -405,15 +405,8 @@ void MainWindow::enterAdvancedMode()
     ui->mainToolBar->show();
     restoreState(m_advancedState);
     ui->mainToolBar->setVisible(true);
-    // Advanced's panels need more room than Simple mode. On a small laptop screen they would push
-    // the window past the edges, so it fills the screen instead.
-    if (!isMaximized() && !isFullScreen() && screen()) {
-        const QRect available = screen()->availableGeometry();
-        const QSize needed = minimumSizeHint().expandedTo(size());
-        if (needed.width() > available.width() || needed.height() > available.height()
-            || !available.contains(frameGeometry()))
-            showMaximized();
-    }
+    // Advanced's panels need more room than Simple mode.
+    fitToScreen();
     MLT.setPreviewScale(Settings.playerPreviewScale());
     MLT.close();
     MLT.profile().set_explicit(false);
@@ -3689,6 +3682,20 @@ void MainWindow::closeEvent(QCloseEvent *event)
         return;
     }
     event->ignore();
+}
+
+// The window must fit above the taskbar. One larger than the screen, such as on a 1080p laptop
+// at 150%, or Advanced's panels on a small screen, would hide its bottom edge, and with it the
+// last controls of Simple mode's side panel, so it fills the screen instead.
+void MainWindow::fitToScreen()
+{
+    if (isMaximized() || isFullScreen() || !screen())
+        return;
+    const QRect available = screen()->availableGeometry();
+    const QSize needed = minimumSizeHint().expandedTo(size());
+    if (needed.width() > available.width() || needed.height() > available.height()
+        || !available.contains(frameGeometry()))
+        showMaximized();
 }
 
 void MainWindow::showEvent(QShowEvent *event)
