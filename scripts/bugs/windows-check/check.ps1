@@ -79,8 +79,7 @@ function Hwnd() {
     return [IntPtr]::Zero
 }
 
-# True when a click on the control's middle lands on it: inside the window, and, in the side
-# panel, above the note at its foot that the panel scrolls under.
+# True when the control's middle is inside the window: cheap, for every control.
 function OnScreen($e, $wr) {
     try {
         $c = $e.Current
@@ -88,11 +87,28 @@ function OnScreen($e, $wr) {
         $r = $c.BoundingRectangle
         if ($r.Width -le 0 -or $r.Height -le 0 -or [double]::IsInfinity($r.X)) { return $false }
         $x = $r.X + $r.Width / 2; $y = $r.Y + $r.Height / 2
-        if ($x -lt $wr.X -or $x -gt $wr.X + $wr.Width -or $y -lt $wr.Y + 30 -or $y -gt $wr.Y + $wr.Height - 8) { return $false }
-        $inPanel = $x -gt $wr.X + $wr.Width - 470
-        if ($inPanel -and $y -gt $wr.Y + $wr.Height - 175 -and $c.Name -notlike 'Your original*') { return $false }
-        return $true
+        return -not ($x -lt $wr.X -or $x -gt $wr.X + $wr.Width -or $y -lt $wr.Y + 30 -or $y -gt $wr.Y + $wr.Height - 8)
     } catch { return $false }
+}
+
+# True when a click on the control's middle lands on it: on screen, and, when it is inside a
+# panel that scrolls (a pane), within the part of the pane that shows.
+$walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+function InView($e, $wr) {
+    if (-not (OnScreen $e $wr)) { return $false }
+    try {
+        $r = $e.Current.BoundingRectangle; $y = $r.Y + $r.Height / 2
+        $p = $walker.GetParent($e)
+        for ($i = 0; $p -and $i -lt 40; $i++) {
+            if ($p.Current.ControlType -eq [System.Windows.Automation.ControlType]::Pane) {
+                $pr = $p.Current.BoundingRectangle
+                if ($pr.Height -gt 0 -and ($y -lt $pr.Y + 4 -or $y -gt $pr.Y + $pr.Height - 4)) { return $false }
+            }
+            if ($p.Current.ControlType -eq [System.Windows.Automation.ControlType]::Window) { break }
+            $p = $walker.GetParent($p)
+        }
+    } catch {}
+    return $true
 }
 
 # All controls of BUGS! now on screen.
@@ -111,9 +127,11 @@ function Controls() {
 function Find([string]$pattern, [double]$wait = 8, [string]$type = '') {
     $until = (Get-Date).AddSeconds($wait)
     do {
+        $w = Win
+        $wr = if ($w) { $w.Current.BoundingRectangle } else { $null }
         foreach ($e in Controls) {
             try {
-                if ($e.Current.Name -like $pattern -and ($type -eq '' -or $e.Current.ControlType.ProgrammaticName -like "*$type")) { return $e }
+                if ($e.Current.Name -like $pattern -and ($type -eq '' -or $e.Current.ControlType.ProgrammaticName -like "*$type") -and (InView $e $wr)) { return $e }
             } catch {}
         }
         if ($wait -le 0) { break }
@@ -209,7 +227,7 @@ function Reveal([string]$pattern) {
         $hidden = $null
         $wr = $w.Current.BoundingRectangle
         foreach ($e in $w.FindAll($scope::Descendants, $trueCondition)) {
-            try { if ($e.Current.Name -like $pattern) { if (OnScreen $e $wr) { return $e }; $hidden = $e } } catch {}
+            try { if ($e.Current.Name -like $pattern) { if (InView $e $wr) { return $e }; $hidden = $e } } catch {}
         }
         if (-not $hidden) { return $null }
         $r = $hidden.Current.BoundingRectangle
@@ -847,7 +865,11 @@ Section 'collage' {
     [void](DragSlider 'Space between photos' 0.7); [void](DragSlider 'Rounded corners' 0.6)
     $bg = Find 'Background *'; if ($bg) { $c = Centre $bg; [BugsInput]::Click($c[0], $c[1]); Start-Sleep 1 }
     [void](Click 'Choose one'); Start-Sleep 1
-    $sticker = Find 'Add sticker: *'; if ($sticker) { $c = Centre $sticker; [BugsInput]::Click($c[0], $c[1]); Start-Sleep 2 }
+    $cancel = Find 'Cancel' 3
+    $below = if ($cancel) { $cancel.Current.BoundingRectangle.Y } else { 0 }
+    $sticker = Controls | Where-Object { try { $_.Current.Name -like 'Add sticker: *' -and $_.Current.BoundingRectangle.Y -gt $below } catch { $false } } | Select-Object -First 1
+    if (-not $sticker) { [BugsInput]::Scroll(1700, 600, -3); Start-Sleep 1; $sticker = Controls | Where-Object { try { $_.Current.Name -like 'Add sticker: *' -and $_.Current.BoundingRectangle.Y -gt $below } catch { $false } } | Select-Object -First 1 }
+    if ($sticker) { [void](ClickOn (Settle $sticker)); Start-Sleep 2 }
     Check 'a sticker can go behind the photos' (Exists 'Take it away')
     [void](Click 'Add text'); Start-Sleep 1
     $phrase = FindAll 'Add *' | Where-Object { $_.Current.Name -notin @('Add text', 'Add videos or photos') -and $_.Current.Name -notlike 'Add sticker:*' } | Select-Object -First 1
@@ -908,12 +930,12 @@ Section 'header' {
 Section 'usb' {
     # A USB stick: a small virtual disk, which Windows treats as a drive of its own, at X:.
     $vhd = 'C:\usbstick.vhdx'
-    function Diskpart([string]$commands) {
+    function Run-Diskpart([string]$commands) {
         $commands | Out-File -Encoding ascii "$env:TEMP\diskpart.txt"
-        & diskpart /s "$env:TEMP\diskpart.txt" | Out-String
+        & "$env:SystemRoot\System32\diskpart.exe" /s "$env:TEMP\diskpart.txt" | Out-String
     }
     Remove-Item $vhd -Force -ErrorAction SilentlyContinue
-    $made = Diskpart "create vdisk file=`"$vhd`" maximum=300 type=expandable`r`nselect vdisk file=`"$vhd`"`r`nattach vdisk`r`ncreate partition primary`r`nformat fs=ntfs quick label=STICK`r`nassign letter=X"
+    $made = Run-Diskpart "create vdisk file=`"$vhd`" maximum=300 type=expandable`r`nselect vdisk file=`"$vhd`"`r`nattach vdisk`r`ncreate partition primary`r`nformat fs=ntfs quick label=STICK`r`nassign letter=X"
     Start-Sleep 4
     Check 'a USB-like drive X: is ready' (Test-Path 'X:\') $(if (-not (Test-Path 'X:\')) { $made })
     if (Test-Path 'X:\') {
@@ -922,15 +944,15 @@ Section 'usb' {
         Check 'a file on drive X: opens' (Opened 'wedding.mp4')
         [void](Click 'Close')
         # Pulled out: the tile says so.
-        [void](Diskpart "select vdisk file=`"$vhd`"`r`ndetach vdisk")
+        [void](Run-Diskpart "select vdisk file=`"$vhd`"`r`ndetach vdisk")
         Start-Sleep 14
         Check 'with the stick taken out, the tile shows Missing' (Exists 'wedding.mp4, missing') (NameOf 'wedding.mp4*')
         [void](Click 'wedding.mp4, missing'); Start-Sleep 1
         Check 'tapping it says it cannot be found' ((Toast) -like "*can't find*") (Toast)
         # Put back, at another letter, as in another USB port.
-        [void](Diskpart "select vdisk file=`"$vhd`"`r`nattach vdisk")
+        [void](Run-Diskpart "select vdisk file=`"$vhd`"`r`nattach vdisk")
         Start-Sleep 4
-        [void](Diskpart "select volume X`r`nremove letter=X`r`nassign letter=Y")
+        [void](Run-Diskpart "select volume X`r`nremove letter=X`r`nassign letter=Y")
         Start-Sleep 4
         Check 'the stick is back as Y:' ((Test-Path 'Y:\wedding.mp4') -and -not (Test-Path 'X:\'))
         Start-Sleep 14
@@ -940,7 +962,7 @@ Section 'usb' {
         [void](Start-Bugs @() @{} $true)
         Check 'after starting again it is still found' (Exists 'wedding.mp4') (NameOf 'wedding.mp4*')
         Stop-Bugs
-        [void](Diskpart "select vdisk file=`"$vhd`"`r`ndetach vdisk")
+        [void](Run-Diskpart "select vdisk file=`"$vhd`"`r`ndetach vdisk")
     }
 }
 
@@ -1141,8 +1163,7 @@ Section 'collage2' {
     [void](Click 'photo3.jpg'); Start-Sleep 3
     Check 'tapping a photo in the list adds it to the collage' (Exists 'Collage photo 2')
     # A sticker on top: move it, resize it, turn it, bring it forward and back, remove it.
-    $sticker = FindAll 'Add sticker: *' | Select-Object -First 1
-    if ($sticker) { [void](ClickOn $sticker) }
+    [void](Click 'Add sticker: *'); Start-Sleep 2
     $item = Find 'On the collage: sticker*'
     Check 'a sticker goes on the collage' ($item -ne $null)
     if ($item) {
@@ -1231,22 +1252,23 @@ Section 'dragdrop' {
     [void](Start-Bugs @())
     $bugs = Win
     try { $bugs.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState('Normal') } catch {}
-    try { $t = $bugs.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(700, 40); $t.Resize(1200, 980) } catch {}
-    Start-Process explorer.exe "$Media\drop"; Start-Sleep 5
-    $explorer = Windows | Where-Object { try { $_.Current.Name -like 'drop*' } catch { $false } } | Select-Object -First 1
-    if ($explorer) { try { $t = $explorer.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(0, 40); $t.Resize(680, 700) } catch {} }
+    try { $t = $bugs.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(600, 40); $t.Resize(1300, 980) } catch {}
     Start-Sleep 2
-    $file = if ($explorer) { FindIn $explorer 'dropped*' } else { $null }
-    Check 'Explorer shows the file to drag' ($file -ne $null)
-    if ($file) {
-        $c = Centre $file
+    $source = Join-Path $PSScriptRoot 'dragsource.ps1'
+    $drag = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $source, "$Media\drop\dropped.mp4") -PassThru
+    Start-Sleep 5
+    $form = Windows | Where-Object { try { $_.Current.Name -eq 'Drag this file' } catch { $false } } | Select-Object -First 1
+    Check 'a window to drag the file from is open' ($form -ne $null)
+    if ($form) {
+        $f = $form.Current.BoundingRectangle
         $target = Find 'The picture' 3
-        $t = if ($target) { Centre $target } else { @(1400, 500) }
-        [BugsInput]::DragSlowly($c[0], $c[1], $t[0], $t[1]); Start-Sleep 6
-        Check 'a file dragged from Explorer onto BUGS! is added' (Exists 'dropped.mp4')
+        $t = if ($target) { Centre $target } else { @(1300, 500) }
+        [BugsInput]::DragSlowly([int]($f.X + $f.Width / 2), [int]($f.Y + $f.Height / 2), $t[0], $t[1]); Start-Sleep 6
+        Front
+        Check 'a file dragged onto BUGS! is added' (Exists 'dropped.mp4')
         Check 'and opens' (Opened 'dropped.mp4' 20)
     }
-    if ($explorer) { try { $explorer.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch {} }
+    if (-not $drag.HasExited) { Stop-Process -Id $drag.Id -Force }
 }
 
 Section 'heic' {
