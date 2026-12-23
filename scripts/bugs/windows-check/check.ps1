@@ -68,7 +68,7 @@ function Windows() {
 
 function Win() {
     foreach ($t in Windows) {
-        try { if ($t.Current.Name -like 'BUGS!*' -and $t.Current.ClassName -ne '#32770') { return $t } } catch {}
+        try { if ($t.Current.Name -like '*BUGS! Video Editor' -and $t.Current.ClassName -ne '#32770') { return $t } } catch {}
     }
     return $null
 }
@@ -112,6 +112,52 @@ function Find([string]$pattern, [double]$wait = 8, [string]$type = '') {
 }
 
 function Exists([string]$pattern) { return (Find $pattern 0) -ne $null }
+
+# A dialog or window of BUGS! by its name, wherever UI Automation puts it.
+function Dialog([string]$name, [double]$wait = 6) {
+    $until = (Get-Date).AddSeconds($wait)
+    do {
+        foreach ($t in Windows) { try { if ($t.Current.Name -eq $name) { return $t } } catch {} }
+        $w = Win
+        if ($w) {
+            $nc = New-Object System.Windows.Automation.PropertyCondition($auto::NameProperty, $name)
+            $e = $w.FindFirst($scope::Descendants, $nc)
+            if ($e) { return $e }
+        }
+        Start-Sleep -Milliseconds 400
+    } while ((Get-Date) -lt $until)
+    return $null
+}
+
+# The first control named so inside $parent.
+function FindIn($parent, [string]$pattern) {
+    if (-not $parent) { return $null }
+    foreach ($e in $parent.FindAll($scope::Descendants, $trueCondition)) {
+        try { if ($e.Current.Name -like $pattern -and -not $e.Current.IsOffscreen) { return $e } } catch {}
+    }
+    return $null
+}
+
+function ClickOn($e) {
+    if (-not $e) { return $false }
+    $c = Centre $e
+    [BugsInput]::Click($c[0], $c[1])
+    Start-Sleep -Milliseconds 900
+    return $true
+}
+
+function Front() {
+    $h = Hwnd
+    if ($h -ne [IntPtr]::Zero) { [void][BugsInput]::Front($h) }
+    Start-Sleep 1
+}
+
+# The name of a control now, or '' when it is not on screen.
+function NameOf([string]$pattern) {
+    $e = Find $pattern 2
+    if ($e) { return $e.Current.Name }
+    return ''
+}
 
 # Every control now on screen whose name matches, top to bottom.
 function FindAll([string]$pattern) {
@@ -220,13 +266,20 @@ function Toast() {
 
 # ---------------------------------------------------------------- the app
 
+$script:logs = 0
 function Stop-Bugs() {
-    Get-Process | Where-Object { $_.ProcessName -like 'bugs-video-editor*' -or $_.ProcessName -like 'melt*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+    $running = @(Get-Process | Where-Object { $_.ProcessName -like 'bugs-video-editor*' -or $_.ProcessName -like 'melt*' })
+    $running | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep 2
+    if ($running.Count -gt 0 -and (Test-Path $LogFile)) {
+        $script:logs++
+        New-Item -ItemType Directory -Force "$Out\logs" | Out-Null
+        Copy-Item $LogFile ("$Out\logs\{0:D2}-{1}.txt" -f $script:logs, $script:section) -ErrorAction SilentlyContinue
+    }
 }
 
 # Starts BUGS! with these files in Originals, as a fresh start each time unless $keep.
-function Start-Bugs([string[]]$files, [hashtable]$environment = @{}, [bool]$keep = $false, [bool]$welcomed = $true) {
+function Start-Bugs([string[]]$files, [hashtable]$environment = @{}, [bool]$keep = $false, [bool]$welcomed = $true, [string[]]$arguments = @()) {
     Stop-Bugs
     if (-not $keep) { Remove-Item -Recurse -Force $Settings -ErrorAction SilentlyContinue }
     New-Item -Path "$Settings\simple" -Force | Out-Null
@@ -236,6 +289,7 @@ function Start-Bugs([string[]]$files, [hashtable]$environment = @{}, [bool]$keep
     }
     $info = New-Object System.Diagnostics.ProcessStartInfo $Exe
     $info.UseShellExecute = $false
+    if ($arguments.Count -gt 0) { $info.Arguments = ($arguments | ForEach-Object { '"' + $_ + '"' }) -join ' ' }
     $info.EnvironmentVariables['QT_SCALE_FACTOR'] = '1.5'
     if ($Touch -eq 'nomousefromtouch') {
         # Qt makes clicks from taps itself, instead of leaving it to Windows, whose clicks Qt Quick
@@ -335,7 +389,7 @@ function Make-Media() {
     New-Item -ItemType Directory -Force $Media | Out-Null
     $common = @('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest')
     & $Ffmpeg -v error -y -f lavfi -i 'testsrc2=size=640x360:rate=30:duration=6' -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=6' @common "$Media\clip.mp4"
-    & $Ffmpeg -v error -y -f lavfi -i 'testsrc2=size=480x270:rate=30:duration=45' -f lavfi -i 'sine=frequency=330:sample_rate=48000:duration=45' @common "$Media\long.mp4"
+    & $Ffmpeg -v error -y -f lavfi -i 'testsrc2=size=480x270:rate=30:duration=120' -f lavfi -i 'sine=frequency=330:sample_rate=48000:duration=120' @common "$Media\long.mp4"
     & $Ffmpeg -v error -y -f lavfi -i 'testsrc2=size=640x360:rate=30:duration=6' -f lavfi -i 'sine=frequency=300:sample_rate=48000:duration=6' -f lavfi -i 'anoisesrc=color=white:amplitude=0.05:sample_rate=48000:duration=6' -filter_complex '[1][2]amix=inputs=2:normalize=0[a]' -map 0:v -map '[a]' @common "$Media\noisy.mp4"
     # An old tape: a tear of lines across the picture for frames 90 to 101, and a player bar.
     & $Ffmpeg -v error -y -f lavfi -i "color=gray:size=320x240:rate=30,format=yuv420p,geq=lum='if(gt(Y,215),if(between(Y,218,220),220,30),if(between(N,90,101),if(lt(mod(Y,4),2),230,25),128+60*sin((X+N*3)/40)*cos(Y/50)))':cb=128:cr=128" -f lavfi -i 'sine=frequency=440:duration=6' -t 6 @common "$Media\tape.mp4"
@@ -380,40 +434,41 @@ Section 'library' {
     [void](Click 'Show Videos'); Check 'Videos shows videos only' ((Exists 'clip.mp4') -and -not (Exists 'photo1.jpg'))
     [void](Click 'Show Photos'); Check 'Photos shows photos only' ((Exists 'photo1.jpg') -and -not (Exists 'clip.mp4'))
     [void](Click 'Show All'); Check 'All shows both' ((Exists 'photo1.jpg') -and (Exists 'clip.mp4'))
-    [void](Click 'Finished'); Check 'the Finished tab opens' ((IsOn 'Finished') -or (Exists 'Open Finished folder'))
+    [void](Click 'Finished'); Check 'the Finished tab opens' (Exists 'Open Finished folder')
     [void](Click 'Open Finished folder'); Start-Sleep 4
-    $explorer = Windows | Where-Object { try { $_.Current.Name -like '*BUGS! Finished*' } catch { $false } }
+    $explorer = Windows | Where-Object { try { $_.Current.Name -like '*BUGS! Finished*' } catch { $false } } | Select-Object -First 1
     Check 'Open Finished folder shows the folder' ($explorer -ne $null)
-    Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*Finished*' } | Stop-Process -Force -ErrorAction SilentlyContinue
-    $h = Hwnd; if ($h -ne [IntPtr]::Zero) { [void][BugsInput]::Front($h) }
+    # Closed as a person would, so Windows' own shell is left alone.
+    if ($explorer) { try { $explorer.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch {} }
+    Start-Sleep 2
+    Front
     [void](Click 'Originals')
+    Check 'back on Originals' (Exists 'Add videos or photos')
     Check 'a video opens for editing' (Open-File 'clip.mp4')
     # Taking a file off the list asks first. The X shows while the pointer is over the tile.
     $tile = Find 'noisy.mp4'
-    $c = Centre $tile; [BugsInput]::Click($c[0], $c[1] + 100); [BugsInput]::Click($c[0], $c[1])
-    Start-Sleep 2
-    [void](Click 'clip.mp4')
-    $tile = Find 'noisy.mp4'; $r = $tile.Current.BoundingRectangle
-    [BugsInput]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + 20)); Start-Sleep 1
+    if ($tile) { $r = $tile.Current.BoundingRectangle; [BugsInput]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + 30)) }
     $x = Find 'Take noisy.mp4 off the list' 3
     Check 'the X shows on the tile under the pointer' ($x -ne $null)
     if ($x) {
-        $c = Centre $x; [BugsInput]::Click($c[0], $c[1]); Start-Sleep 1
+        [void](ClickOn $x)
         Check 'taking it off asks first' (Exists 'Take it off')
         [void](Click 'Keep it'); Check 'Keep it keeps the file' (Exists 'noisy.mp4')
         $tile = Find 'noisy.mp4'; $r = $tile.Current.BoundingRectangle
-        [BugsInput]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + 20)); Start-Sleep 1
+        [BugsInput]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + 30))
         [void](Click 'Take noisy.mp4 off the list'); [void](Click 'Take it off')
         Check 'Take it off removes it from Originals' (-not (Exists 'noisy.mp4'))
         Check 'the file itself is still there' (Test-Path "$Media\noisy.mp4")
     }
-    # Adding with Windows' own file dialog.
+    # Adding with Windows' own file dialog: type the file's path and press Enter.
     [void](Click 'Add videos or photos'); Start-Sleep 3
     $dialog = Windows | Where-Object { try { $_.Current.ClassName -eq '#32770' } catch { $false } } | Select-Object -First 1
     Check "Windows' file dialog opens" ($dialog -ne $null)
     if ($dialog) {
-        Keys "$Media\noisy.mp4"; Keys '{ENTER}'; Start-Sleep 6
-        Check 'the file added in the dialog is in Originals and open' ((Exists 'noisy.mp4') -and (Exists 'Trim'))
+        Keys '%n'; Keys "$Media\noisy.mp4"; Keys '{ENTER}'; Start-Sleep 8
+        Front
+        Check 'the file added in the dialog is in Originals' (Exists 'noisy.mp4')
+        Check 'and it is open' ((Find 'Trim' 10) -ne $null)
     }
 }
 
@@ -436,14 +491,21 @@ Section 'player' {
     # Each speed, measured over two seconds of playing.
     $c = Centre (Find 'Where the video is'); $s = Find 'Start of the video'; $sr = $s.Current.BoundingRectangle
     [BugsInput]::Click([int]($sr.X + 40), [int]($c[1] + 30)); Start-Sleep 1
+    $head = Find 'Where the video is'
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
     foreach ($speed in @('1.5', '2', '3', '1')) {
         [void](Click 'Speed * times')
         $name = (Find 'Speed * times').Current.Name
         Check "the speed button shows $speed" ($name -eq "Speed $speed times") $name
         [void](Click 'Play'); Start-Sleep 1
-        $p1 = Number 'Where the video is'; Start-Sleep 2; $p2 = Number 'Where the video is'
+        # Read straight from the playhead, timed by the clock, over three seconds of playing.
+        $head = Find 'Where the video is'
+        $range = [System.Windows.Automation.RangeValuePattern]::Pattern
+        $p1 = $head.GetCurrentPattern($range).Current.Value; $t1 = $clock.Elapsed.TotalSeconds
+        Start-Sleep 3
+        $p2 = $head.GetCurrentPattern($range).Current.Value; $t2 = $clock.Elapsed.TotalSeconds
         [void](Click 'Pause'); Start-Sleep 1
-        $rate = ($p2 - $p1) / 60.0
+        $rate = (($p2 - $p1) / 30.0) / ($t2 - $t1)
         Check "$speed$Times plays about $speed times as fast" (Near $rate ([double]$speed) ([double]$speed * 0.35)) ("{0:N2}x" -f $rate)
         [BugsInput]::Click([int]($sr.X + 40), [int]($c[1] + 30)); Start-Sleep 1
     }
@@ -470,9 +532,9 @@ Section 'trim' {
     [void](Tool 'Trim')
     [void](TypeInto 'Starts at' '0:01'); [void](TypeInto 'Ends at' '0:04')
     Check 'typed times are taken' (((Value 'Starts at') -eq '0:01') -and ((Value 'Ends at') -eq '0:04')) ("{0} to {1}" -f (Value 'Starts at'), (Value 'Ends at'))
-    $out = Finish
-    Check 'Finish saves the trimmed video' ($out -ne $null) $out
-    if ($out) { $p = Probe $out; Check 'it is 3 seconds long' (Near $p.Duration 3 0.15) $p.Duration; Check 'it is H.264 with AAC sound' (($p.Video -eq 'h264') -and ($p.Audio -eq 'aac')) "$($p.Video) $($p.Audio)" }
+    $saved = Finish
+    Check 'Finish saves the trimmed video' ($saved -ne $null) $saved
+    if ($saved) { $p = Probe $saved; Check 'it is 3 seconds long' (Near $p.Duration 3 0.15) $p.Duration; Check 'it is H.264 with AAC sound' (($p.Video -eq 'h264') -and ($p.Audio -eq 'aac')) "$($p.Video) $($p.Audio)" }
     [void](Click 'Reset trim'); Check 'Reset trim puts it back' (((Value 'Starts at') -eq '0:00') -and ((Value 'Ends at') -eq '0:06')) ("{0} to {1}" -f (Value 'Starts at'), (Value 'Ends at'))
     [void](DragBy 'Start of the video' 120 0)
     Check 'dragging the yellow start handle trims' ((Value 'Starts at') -ne '0:00') (Value 'Starts at')
@@ -486,16 +548,16 @@ Section 'cut' {
     [void](TypeInto 'From' '0:20'); [void](TypeInto 'To' '0:25')
     Check 'the red box takes the typed times' (((Value 'From') -eq '0:20') -and ((Value 'To') -eq '0:25')) ("{0} to {1}" -f (Value 'From'), (Value 'To'))
     [void](Click 'Move the start of the red box*earlier'); Check 'Back 10 moves the start of the box earlier' ((Value 'From') -eq '0:10') (Value 'From')
-    [void](Click 'Move the end of the red box*later'); Check 'Forward 30 moves the end of the box later' ((Value 'To') -eq '0:45' -or (Value 'To') -eq '0:44') (Value 'To')
+    [void](Click 'Move the end of the red box*later'); Check 'Forward 30 moves the end of the box later' ((Value 'To') -eq '0:55') (Value 'To')
     [void](TypeInto 'From' '0:20'); [void](TypeInto 'To' '0:25')
     [void](Click 'Watch it without this part'); Start-Sleep 2
     Check 'Watch it without this part plays' ((Exists 'Stop watching') -and (Exists 'Pause'))
     [void](Click 'Stop watching'); Start-Sleep 1
     [void](Click 'Remove this part'); Start-Sleep 1
     Check 'Remove this part lists it with Put back' (Exists 'Put back')
-    $out = Finish
-    Check 'Finish saves without the part' ($out -ne $null)
-    if ($out) { $p = Probe $out; Check 'it is 40 seconds long' (Near $p.Duration 40 0.2) $p.Duration }
+    $saved = Finish
+    Check 'Finish saves without the part' ($saved -ne $null)
+    if ($saved) { $p = Probe $saved; Check 'it is 115 seconds long' (Near $p.Duration 115 0.3) $p.Duration }
     [void](Click 'Put back'); Check 'Put back restores it' (-not (Exists 'Put back'))
     Check 'Select another part is offered' (Click 'Select another part')
 }
@@ -505,21 +567,21 @@ Section 'crop' {
     [void](Tool 'Crop')
     foreach ($shape in @(@('Square', 1.0), @('9:16', 0.5625), @('4:5', 0.8))) {
         [void](Click $shape[0])
-        $out = Finish
-        if ($out) { $p = Probe $out; Check ("{0} saves a {0} video" -f $shape[0]) (Near ($p.Width / $p.Height) $shape[1] 0.03) "$($p.Width)x$($p.Height)" }
+        $saved = Finish
+        if ($saved) { $p = Probe $saved; Check ("{0} saves a {0} video" -f $shape[0]) (Near ($p.Width / $p.Height) $shape[1] 0.03) "$($p.Width)x$($p.Height)" }
         else { Check ("{0} saves" -f $shape[0]) $false }
     }
     [void](Click 'Original')
     [void](DragBy 'Crop box' 40 20)
     [void](Click 'Free'); Check 'Free lets the box be dragged' (Exists 'Crop box')
     [void](Click 'Original')
-    [void](Click 'Rotate'); $out = Finish
-    if ($out) { $p = Probe $out; Check 'Rotate saves it turned' (($p.Width -eq 360) -and ($p.Height -eq 640)) "$($p.Width)x$($p.Height)" } else { Check 'Rotate saves' $false }
+    [void](Click 'Rotate'); $saved = Finish
+    if ($saved) { $p = Probe $saved; Check 'Rotate saves it turned' (($p.Width -eq 360) -and ($p.Height -eq 640)) "$($p.Width)x$($p.Height)" } else { Check 'Rotate saves' $false }
     [void](Click 'Rotate'); [void](Click 'Rotate'); [void](Click 'Rotate')
-    [void](Click 'Flip'); $out = Finish
-    if ($out) {
+    [void](Click 'Flip'); $saved = Finish
+    if ($saved) {
         # Flipped, the left edge of the saved video is the right edge of the original.
-        $left = Brightness $out 1 '0.1:1:0:0'; $origRight = Brightness "$Media\clip.mp4" 1 '0.1:1:0.9:0'; $origLeft = Brightness "$Media\clip.mp4" 1 '0.1:1:0:0'
+        $left = Brightness $saved 1 '0.1:1:0:0'; $origRight = Brightness "$Media\clip.mp4" 1 '0.1:1:0.9:0'; $origLeft = Brightness "$Media\clip.mp4" 1 '0.1:1:0:0'
         Check 'Flip saves it mirrored' ((Near $left $origRight 12) -and -not (Near $left $origLeft 12)) "left $left, original right $origRight, original left $origLeft"
     } else { Check 'Flip saves' $false }
 }
@@ -531,15 +593,15 @@ Section 'hide' {
     Check 'Hide a part adds one, with a box on the picture' (Exists 'Hide box')
     [void](TypeInto 'From' '0:01'); [void](TypeInto 'To' '0:03')
     [void](Click 'Whole picture'); [void](Click 'Black')
-    $out = Finish
-    if ($out) {
-        $during = Brightness $out 2; $after = Brightness $out 4.5
+    $saved = Finish
+    if ($saved) {
+        $during = Brightness $saved 2; $after = Brightness $saved 4.5
         Check 'Black hides the picture for those seconds only' (($during -lt 25) -and ($after -gt 60)) "during $during, after $after"
-        $vol = MeanVolume $out; Check 'the sound plays on' ($vol -gt -60) "$vol dB"
+        $vol = MeanVolume $saved; Check 'the sound plays on' ($vol -gt -60) "$vol dB"
     } else { Check 'Hide saves' $false }
-    [void](Click 'Blur'); $out = Finish
-    if ($out) {
-        $sharp = Busyness "$Media\clip.mp4" 2; $blurred = Busyness $out 2; $later = Busyness $out 4.5
+    [void](Click 'Blur'); $saved = Finish
+    if ($saved) {
+        $sharp = Busyness "$Media\clip.mp4" 2; $blurred = Busyness $saved 2; $later = Busyness $saved 4.5
         Check 'Blur smudges the picture for those seconds' (($blurred -lt $sharp * 0.5) -and ($later -gt $sharp * 0.6)) "original $sharp, blurred $blurred, after $later"
     } else { Check 'Blur saves' $false }
     [void](DragBy 'Hide box' -60 -40)
@@ -554,21 +616,21 @@ Section 'picture' {
     [void](DragSlider 'Light:*' 0.9)
     $name = (Find 'Light:*').Current.Name
     Check 'the light slider moves' ($name -notlike '*as it was*') $name
-    $out = Finish
-    if ($out) { $a = Brightness "$Media\clip.mp4" 2; $b = Brightness $out 2; Check 'Lighter saves a lighter video' ($b -gt $a + 12) "$a -> $b" } else { Check 'Lighter saves' $false }
+    $saved = Finish
+    if ($saved) { $a = Brightness "$Media\clip.mp4" 2; $b = Brightness $saved 2; Check 'Lighter saves a lighter video' ($b -gt $a + 12) "$a -> $b" } else { Check 'Lighter saves' $false }
     [void](Click 'Back to as it was'); Check 'Back to as it was resets it' ((Find 'Light:*').Current.Name -like '*as it was*')
     # An old tape: the scan, then the held picture over the tear.
     [void](Click 'tape.mp4'); Start-Sleep 4
     [void](Tool 'Picture')
     [void](Click 'Clean up an old tape'); Start-Sleep 1
     Check 'Clean up an old tape switches on' (IsOn 'Clean up an old tape')
-    $out = Finish
-    if ($out) {
-        $p = Probe $out
+    $saved = Finish
+    if ($saved) {
+        $p = Probe $saved
         Check 'the cleaned-up tape saves at full length' (Near $p.Duration 6 0.15) $p.Duration
         $kernel = '0 -1 0 0 2 0 0 -1 0'
         $torn = Busyness "$Media\tape.mp4" (95.5 / 30) '1:0.85:0:0' $kernel
-        $held = Busyness $out (95.5 / 30) '1:0.85:0:0' $kernel
+        $held = Busyness $saved (95.5 / 30) '1:0.85:0:0' $kernel
         Check 'the torn frames are covered' ($held -lt $torn * 0.35) "original $torn, saved $held"
     } else { Check 'the cleaned-up tape saves' $false }
 }
@@ -579,15 +641,15 @@ Section 'sound' {
     [void](DragSlider 'Volume:*' 0.6)
     $name = (Find 'Volume:*').Current.Name
     Check 'the volume slider moves' ($name -notlike '*as it was*') $name
-    $out = Finish
-    if ($out) { $a = MeanVolume "$Media\noisy.mp4"; $b = MeanVolume $out; Check 'Louder saves it louder' ($b -gt $a + 3) "$a -> $b dB" } else { Check 'Louder saves' $false }
+    $saved = Finish
+    if ($saved) { $a = MeanVolume "$Media\noisy.mp4"; $b = MeanVolume $saved; Check 'Louder saves it louder' ($b -gt $a + 3) "$a -> $b dB" } else { Check 'Louder saves' $false }
     [void](Click 'Undo')
     [void](Click 'Take out static'); Check 'Take out static switches on' (IsOn 'Take out static')
-    $out = Finish
-    if ($out) { $a = MeanVolume "$Media\noisy.mp4"; $b = MeanVolume $out; Check 'Take out static saves it with less hiss' ($b -lt $a - 2) "$a -> $b dB" } else { Check 'Take out static saves' $false }
+    $saved = Finish
+    if ($saved) { $a = MeanVolume "$Media\noisy.mp4"; $b = MeanVolume $saved; Check 'Take out static saves it with less hiss' ($b -lt $a - 2) "$a -> $b dB" } else { Check 'Take out static saves' $false }
     [void](Click 'Clearer voices'); Check 'Clearer voices switches on' (IsOn 'Clearer voices')
-    $out = Finish
-    if ($out) { $p = Probe $out; Check 'Clearer voices saves with sound' (($p.Audio -eq 'aac') -and (Near $p.Duration 6 0.15)) "$($p.Audio) $($p.Duration)" } else { Check 'Clearer voices saves' $false }
+    $saved = Finish
+    if ($saved) { $p = Probe $saved; Check 'Clearer voices saves with sound' (($p.Audio -eq 'aac') -and (Near $p.Duration 6 0.15)) "$($p.Audio) $($p.Duration)" } else { Check 'Clearer voices saves' $false }
 }
 
 Section 'caption' {
@@ -596,10 +658,10 @@ Section 'caption' {
     [void](TypeInto 'Name' 'Moshe Cohen'); [void](TypeInto 'Second line*' 'Bar Mitzvah')
     foreach ($style in @('Bar', 'Center', 'Bold')) {
         [void](Click $style)
-        $out = Finish
-        if ($out) {
+        $saved = Finish
+        if ($saved) {
             $region = if ($style -eq 'Center') { '0.6:0.3:0.2:0.35' } else { '1:0.25:0:0.75' }
-            $a = Brightness "$Media\clip.mp4" 1 $region; $b = Brightness $out 1 $region
+            $a = Brightness "$Media\clip.mp4" 1 $region; $b = Brightness $saved 1 $region
             Check "the $style caption is drawn on the saved video" (-not (Near $a $b 4)) "$a -> $b"
         } else { Check "the $style caption saves" $false }
     }
@@ -615,8 +677,8 @@ Section 'text' {
     [void](Click 'Size Large')
     $colour = Find 'Colour *'; if ($colour) { $c = Centre $colour; [BugsInput]::Click($c[0], $c[1]); Start-Sleep 1 }
     [void](DragBy 'Words on the picture: Shalom' 0 -120)
-    $out = Finish
-    if ($out) { $a = Busyness "$Media\clip.mp4" 1; $b = Busyness $out 1; Check 'the words are on the saved video' (-not (Near $a $b 0.3)) "$a -> $b" } else { Check 'Text saves' $false }
+    $saved = Finish
+    if ($saved) { $a = Busyness "$Media\clip.mp4" 1; $b = Busyness $saved 1; Check 'the words are on the saved video' (-not (Near $a $b 0.3)) "$a -> $b" } else { Check 'Text saves' $false }
     [void](Click 'Remove this text'); Check 'Remove this text takes it off' (-not (Exists 'Words on the picture:*'))
 }
 
@@ -648,17 +710,19 @@ Section 'stop' {
 Section 'photo' {
     [void](Start-Bugs $AllMedia); [void](Open-File 'photo1.jpg')
     [void](Tool 'Crop'); [void](Click 'Rotate')
-    $out = Finish 60
-    if ($out) { $s = ImageSize $out; Check 'a turned photo saves turned' (($s[0] -eq 1200) -and ($s[1] -eq 1600)) "$($s[0])x$($s[1])" } else { Check 'the photo saves' $false }
+    $saved = Finish 60
+    if ($saved) { $s = ImageSize $saved; Check 'a turned photo saves turned' (($s[0] -eq 1200) -and ($s[1] -eq 1600)) "$($s[0])x$($s[1])" } else { Check 'the photo saves' $false }
     [void](Tool 'Picture'); [void](DragSlider 'Light:*' 0.8)
-    $out = Finish 60
-    Check 'a lighter photo saves' ($out -ne $null) $out
+    $saved = Finish 60
+    Check 'a lighter photo saves' ($saved -ne $null) $saved
 }
 
 Section 'collage' {
     [void](Start-Bugs $AllMedia)
     [void](Click 'Make a collage'); Start-Sleep 2
+    [void](Click 'Show Photos')
     foreach ($f in @('photo1.jpg', 'photo2.png', 'photo3.jpg')) { [void](Click $f) }
+    Check 'three photos picked' ((Find 'Make collage').Current.IsEnabled)
     [void](Click 'Make collage'); Start-Sleep 6
     Check 'Make collage opens the collage' (Exists 'Shuffle the photos' )
     foreach ($layout in @('Mosaic', 'Grid', 'Columns')) { [void](Click "Layout $layout"); Check "the $layout layout can be picked" (Exists "Layout $layout") }
@@ -675,15 +739,15 @@ Section 'collage' {
     [void](Click 'Front'); [void](Click 'Back')
     Check 'text added to the collage can be brought forward and back' (Exists 'Remove')
     [void](Click 'Shuffle the photos'); Start-Sleep 2
-    $out = Finish 120
-    if ($out) {
-        $s = ImageSize $out
+    $saved = Finish 120
+    if ($saved) {
+        $s = ImageSize $saved
         Check 'the 4 x 6 collage saves at print size' ((Near ($s[0] / $s[1]) (4 / 6) 0.01) -and ($s[0] -ge 1100)) "$($s[0])x$($s[1]) at $($s[2]) dpi"
         Check 'it is marked to print at 4 x 6 inches' (Near ($s[0] / [Math]::Max(1, $s[2])) 4 0.1) "$($s[2]) dpi"
     } else { Check 'the collage saves' $false }
     [void](TypeInto 'Wide' '5'); [void](TypeInto 'High' '5')
-    $out = Finish 120
-    if ($out) { $s = ImageSize $out; Check 'a typed size saves at that size' (Near ($s[0] / $s[1]) 1 0.01) "$($s[0])x$($s[1])" } else { Check 'the typed size saves' $false }
+    $saved = Finish 120
+    if ($saved) { $s = ImageSize $saved; Check 'a typed size saves at that size' (Near ($s[0] / $s[1]) 1 0.01) "$($s[0])x$($s[1])" } else { Check 'the typed size saves' $false }
     # One photo out, then one back in from the list.
     $area = Find 'Shuffle the photos'
     [void](Click 'Back to my photos'); Check 'leaving asks first' (Exists 'Stay'); [void](Click 'Stay')
@@ -693,21 +757,35 @@ Section 'header' {
     [void](Start-Bugs $AllMedia); [void](Open-File 'clip.mp4')
     [void](Click 'Switch to dark mode'); Check 'dark mode switches on' (Exists 'Switch to light mode')
     [void](Click 'Switch to light mode'); Check 'and off' (Exists 'Switch to dark mode')
-    [void](Click 'About BUGS!'); Check 'About opens' (Exists 'About BUGS! Video Editor')
-    # The About box's own Close, below the header's.
-    $close = FindAll 'Close' | Select-Object -Last 1
-    if ($close) { $c = Centre $close; [BugsInput]::Click($c[0], $c[1]); Start-Sleep 1 }
+    [void](Click 'About BUGS! *'); $about = Dialog 'About BUGS! Video Editor'
+    Check 'About opens' ($about -ne $null)
+    $made = FindIn $about '*Made for Levi by Yosef*'
+    $close = FindIn $about 'Close'
+    if ($close) { [void](ClickOn $close) } else { Keys '{ESC}' }
     Check 'About closes' (-not (Exists 'About BUGS! Video Editor'))
+    # Close clears the screen and keeps the changes for when the file is opened again.
     [void](Tool 'Crop'); [void](Click 'Rotate')
-    [void](Click 'Close'); Check 'Close asks when there are changes' (Exists 'Close anyway')
-    [void](Click 'Keep editing'); Check 'Keep editing stays' (Exists 'Rotate')
-    [void](Click 'Close'); [void](Click 'Close anyway')
-    Check 'Close anyway clears the screen' (-not (Exists 'Rotate'))
+    [void](Click 'Close')
+    Check 'Close clears the screen' (-not (Exists 'Rotate') -and -not (Exists 'Trim'))
     [void](Open-File 'clip.mp4')
-    [void](Click 'Combine clips'); Start-Sleep 8
-    Check 'Combine clips opens Advanced' (Exists 'Back to Simple')
-    [void](Click 'Back to Simple'); Start-Sleep 4
-    Check 'Back to Simple returns' (Exists 'Make a collage')
+    $saved = Finish
+    if ($saved) { $p = Probe $saved; Check 'the change is still there when it opens again' (($p.Width -eq 360) -and ($p.Height -eq 640)) "$($p.Width)x$($p.Height)" } else { Check 'it saves after opening again' $false }
+    # Closing BUGS! itself with a change not finished asks first.
+    [void](Tool 'Crop'); [void](Click 'Flip')
+    $w = Win
+    try { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch {}
+    Start-Sleep 2
+    Check 'closing BUGS! with a change not finished asks first' ((Dialog 'Close without finishing?' 4) -ne $null -or (Exists 'Close anyway'))
+    [void](Click 'Keep editing'); Check 'Keep editing stays open' ((Win) -ne $null -and (Exists 'Flip'))
+    [void](Click 'Combine clips'); Start-Sleep 10
+    Check 'Combine clips opens Advanced' ((Find 'Back to Simple' 10) -ne $null)
+    [void](Click 'Back to Simple'); Start-Sleep 5
+    Check 'Back to Simple returns' ((Find 'Make a collage' 10) -ne $null)
+    $w = Win
+    try { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch {}
+    Start-Sleep 2
+    [void](Click 'Close anyway'); Start-Sleep 4
+    Check 'Close anyway closes BUGS!' (-not (Get-Process bugs-video-editor -ErrorAction SilentlyContinue))
 }
 
 Section 'usb' {
@@ -717,11 +795,11 @@ Section 'usb' {
     Copy-Item "$Media\clip.mp4" "$stick\wedding.mp4" -Force
     cmd /c "subst X: /d" 2>$null | Out-Null; cmd /c "subst Y: /d" 2>$null | Out-Null
     cmd /c "subst X: $stick" | Out-Null
-    [void](Start-Bugs @('X:\wedding.mp4'))
-    Check 'a file on drive X: opens' (Open-File 'wedding.mp4')
+    [void](Start-Bugs @() @{} $false $true @('X:\wedding.mp4'))
+    Check 'a file on drive X: opens' ((Find 'Trim' 20) -ne $null -and (Exists 'wedding.mp4'))
     Stop-Bugs
     cmd /c "subst X: /d" | Out-Null; cmd /c "subst Y: $stick" | Out-Null
-    [void](Start-Bugs @('X:\wedding.mp4') @{} $true)
+    [void](Start-Bugs @() @{} $true)
     Start-Sleep 12
     $tile = Find 'wedding.mp4*'
     Check 'the same stick as Y: is found again, not Missing' ($tile -and $tile.Current.Name -eq 'wedding.mp4') $(if ($tile) { $tile.Current.Name })
@@ -731,24 +809,44 @@ Section 'usb' {
 }
 
 Section 'touch' {
+    # Levi's laptop has a touch screen. Each finger action is tried on its own; the mouse moves
+    # between them, so one that fails does not spoil the next.
     [void](Start-Bugs $AllMedia); [void](Open-File 'long.mp4')
     [void](Tap 'Sound'); Check 'a finger tap picks a tool' (Exists 'Clearer voices')
-    [void](Tap 'Trim'); [void](Tap 'Starts at')
+    [void](Click 'Trim')
+    [void](Tap 'Starts at')
+    $box = Find 'Starts at'
+    Check 'a finger tap gives a time box the keyboard' ($box -and $box.Current.HasKeyboardFocus)
     Keys '^a'; Keys '0:05'; Keys '{ENTER}'
-    Check 'a finger tap puts the cursor in a time box' ((Value 'Starts at') -eq '0:05') (Value 'Starts at')
+    Check 'and the time typed with the keyboard is taken' ((Value 'Starts at') -eq '0:05') (Value 'Starts at')
+    [void](Click 'Reset trim')
     $d0 = Number 'Where the video is'; [void](DragBy 'Where the video is' 250 0 $true); $d1 = Number 'Where the video is'
-    Check 'a finger drags the playhead' ([Math]::Abs($d1 - $d0) -gt 30) "$d0 -> $d1"
-    $s0 = Value 'Ends at'; [void](DragBy 'End of the video' -150 0 $true)
-    Check 'a finger drags the yellow handles' ((Value 'Ends at') -ne $s0) ("{0} -> {1}" -f $s0, (Value 'Ends at'))
-    [void](Tap 'Picture'); [void](DragSlider 'Light:*' 0.85 $true)
-    Check 'a finger drags a slider' ((Find 'Light:*').Current.Name -notlike '*as it was*') (Find 'Light:*').Current.Name
-    [void](Tap 'Play'); Start-Sleep 2; Check 'a finger tap plays' (Exists 'Pause'); [void](Tap 'Pause')
-    [void](Tap 'Crop'); [void](Tap 'Free'); $r0 = (Find 'Crop box').Current.BoundingRectangle
-    [void](DragBy 'Crop box' 40 0 $true); $r1 = (Find 'Crop box').Current.BoundingRectangle
-    Check 'a finger drags the crop box' ($r1.X -ne $r0.X) "$($r0.X) -> $($r1.X)"
-    [void](Tap 'Text'); [void](Tap 'Add text'); [void](Tap 'Words')
-    Keys 'Mazel Tov'
-    Check 'a finger tap lets the words be typed' (Exists 'Words on the picture: Mazel Tov')
+    Check 'a finger drags the playhead' (($d0 -ne $null) -and [Math]::Abs($d1 - $d0) -gt 30) "$d0 -> $d1"
+    $e0 = Value 'Ends at'; [void](DragBy 'End of the video' -150 0 $true); $e1 = Value 'Ends at'
+    Check 'a finger drags the yellow handles' (($e0 -ne $null) -and $e1 -ne $e0) "$e0 -> $e1"
+    [void](Click 'Reset trim')
+    [void](Click 'Picture')
+    [void](DragSlider 'Light:*' 0.85 $true)
+    $light = NameOf 'Light:*'
+    Check 'a finger drags a slider' (($light -ne '') -and $light -notlike '*as it was*') $light
+    [void](Click 'Back to as it was')
+    [void](Tap 'Play'); Start-Sleep 2; Check 'a finger tap plays' (Exists 'Pause'); [void](Click 'Pause')
+    [void](Click 'Crop'); [void](Click 'Square'); Start-Sleep 1
+    $crop = Find 'Crop box'
+    $x0 = if ($crop) { $crop.Current.BoundingRectangle.X } else { $null }
+    [void](DragBy 'Crop box' 60 0 $true)
+    $crop = Find 'Crop box'
+    $x1 = if ($crop) { $crop.Current.BoundingRectangle.X } else { $null }
+    Check 'a finger drags the crop box' (($x0 -ne $null) -and $x1 -ne $x0) "$x0 -> $x1"
+    [void](Click 'Original')
+    [void](Click 'Text'); [void](Click 'Add text'); Keys 'Mazel'
+    [void](Click 'Text')
+    [void](Tap 'Words'); Keys ' Tov'
+    Check 'a finger tap in the words box lets more be typed' (Exists 'Words on the picture: Mazel Tov') (NameOf 'Words on the picture:*')
+    [void](Tap 'clip.mp4'); Start-Sleep 3
+    Check 'a finger tap on a tile opens it' ((IsOn 'clip.mp4') -eq $true)
+    [void](Tap 'noisy.mp4'); Start-Sleep 3
+    Check 'after a finger tap the X shows on that tile' (Exists 'Take noisy.mp4 off the list')
 }
 
 Section 'bugs' {
@@ -767,11 +865,11 @@ Section 'bugs' {
     [void](Open-File 'clip.mp4'); [void](Click 'Play'); Start-Sleep 2
     Check 'BUGS! still plays and responds with bugs on screen' (Exists 'Pause'); [void](Click 'Pause')
     [void][BugsInput]::SysCommand((Hwnd), 0x0B10); Start-Sleep 3
-    $ask = Windows | Where-Object { try { $_.Current.Name -eq 'Turn off the bugs' } catch { $false } }
+    $ask = Dialog 'Turn off the bugs'
     Check 'the menu item asks for the code' ($ask -ne $null)
     if ($ask) {
         Keys '1234'; Keys '{ENTER}'; Start-Sleep 2
-        $answer = Windows | Where-Object { try { $_.Current.Name -eq 'Bugs' } catch { $false } } | Select-Object -First 1
+        $answer = Dialog 'Bugs'
         $text = ''
         if ($answer) { foreach ($e in $answer.FindAll($scope::Descendants, $trueCondition)) { $text += $e.Current.Name + ' ' } }
         Check 'a wrong code is refused' ($text -like "*That isn*t the code*") $text

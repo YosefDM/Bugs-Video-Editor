@@ -21,6 +21,15 @@ public static class BugsInput
         mouse_event(LeftUp, 0, 0, 0, UIntPtr.Zero);
     }
 
+    // Moves the pointer without pressing, as a hover.
+    public static void Move(int x, int y)
+    {
+        SetCursorPos(x - 3, y - 3);
+        Thread.Sleep(60);
+        SetCursorPos(x, y);
+        Thread.Sleep(200);
+    }
+
     public static void Drag(int x1, int y1, int x2, int y2, int steps)
     {
         SetCursorPos(x1, y1);

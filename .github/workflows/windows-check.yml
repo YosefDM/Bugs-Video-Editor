@@ -1,0 +1,52 @@
+# TEMPORARY, while the Windows check is being written: runs the check again on the newest
+# installer built from this branch whenever the check's script changes, without a new build.
+name: Windows check
+on:
+  push:
+    branches: [bugs/windows-checks]
+    paths: ['scripts/bugs/windows-check/**', '.github/workflows/windows-check.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        touch: ['mouse', 'native', 'nomousefromtouch']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          sparse-checkout: scripts/bugs/windows-check
+
+      - name: Get the newest installer from this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $artifacts = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts?name=windows-installer&per_page=50" | ConvertFrom-Json
+          $newest = $artifacts.artifacts | Where-Object { $_.workflow_run.head_branch -eq 'bugs/windows-checks' -and -not $_.expired } | Sort-Object created_at -Descending | Select-Object -First 1
+          if (-not $newest) { throw 'No installer built from this branch' }
+          Write-Host "installer from run $($newest.workflow_run.id), made $($newest.created_at)"
+          gh run download $newest.workflow_run.id --repo $env:GITHUB_REPOSITORY -n windows-installer -D installer
+
+      - name: Install
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath installer\bugs-video-editor-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\bugs'
+          if (-not (Test-Path C:\bugs\bugs-video-editor.exe)) { throw 'BUGS! did not install' }
+
+      - name: Use every feature
+        shell: powershell
+        run: scripts\bugs\windows-check\check.ps1 -Out C:\check -App C:\bugs -Touch '${{ matrix.touch }}'
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-check-${{ matrix.touch }}
+          path: C:\check
+          if-no-files-found: ignore
