@@ -220,10 +220,16 @@ jobs:
         include:
           - name: part-1
             touch: mouse
-            sections: start,library,player,trim,cut,crop,hide,picture,sound,caption,text,savepicture,stop,photo,originals
+            sections: start,library,player,trim,cut,crop,originals
           - name: part-2
             touch: mouse
-            sections: collage,collage2,header,usb,touch,bugs,drags,options,undo,files,dragdrop,heic,missing,encoder,originals
+            sections: hide,picture,sound,caption,text,savepicture,stop,photo,originals
+          - name: part-3
+            touch: mouse
+            sections: collage,collage2,header,options,originals
+          - name: part-4
+            touch: mouse
+            sections: usb,touch,bugs,drags,undo,files,dragdrop,heic,missing,encoder,originals
     steps:
       - uses: actions/checkout@v7
         with:

@@ -18,26 +18,44 @@ jobs:
         include:
           - name: part-1
             touch: mouse
-            sections: start,library,player,trim,cut,crop,hide,picture,sound,caption,text,savepicture,stop,photo,originals
+            sections: start,library,player,trim,cut,crop,originals
           - name: part-2
             touch: mouse
-            sections: collage,collage2,header,usb,touch,bugs,drags,options,undo,files,dragdrop,heic,missing,encoder,originals
+            sections: hide,picture,sound,caption,text,savepicture,stop,photo,originals
+          - name: part-3
+            touch: mouse
+            sections: collage,collage2,header,options,originals
+          - name: part-4
+            touch: mouse
+            sections: usb,touch,bugs,drags,undo,files,dragdrop,heic,missing,encoder,originals
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
           sparse-checkout: scripts/bugs/windows-check
 
+      # The installer a build still running is making, if there is one, or else the newest.
       - name: Get the newest installer from this branch
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $artifacts = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts?name=windows-installer&per_page=50" | ConvertFrom-Json
-          $newest = $artifacts.artifacts | Where-Object { $_.workflow_run.head_branch -eq 'bugs/windows-checks' -and -not $_.expired } | Sort-Object created_at -Descending | Select-Object -First 1
-          if (-not $newest) { throw 'No installer built from this branch' }
+          $repo = $env:GITHUB_REPOSITORY
+          $started = (Get-Date).ToUniversalTime()
+          $deadline = $started.AddMinutes(45)
+          while ($true) {
+            $building = gh run list --repo $repo --branch bugs/windows-checks --workflow build-windows.yml --status in_progress --json databaseId --jq '.[].databaseId'
+            $artifacts = (gh api "repos/$repo/actions/artifacts?name=windows-installer&per_page=30" | ConvertFrom-Json).artifacts |
+              Where-Object { $_.workflow_run.head_branch -eq 'bugs/windows-checks' -and -not $_.expired } | Sort-Object created_at -Descending
+            $newest = $artifacts | Select-Object -First 1
+            $fresh = $newest -and ([datetime]$newest.created_at).ToUniversalTime() -gt $started.AddMinutes(-2)
+            if ($fresh -or (-not $building -and $newest)) { break }
+            if ((Get-Date).ToUniversalTime() -gt $deadline) { throw 'No installer in time' }
+            Write-Host "waiting for the build to make its installer..."
+            Start-Sleep 30
+          }
           Write-Host "installer from run $($newest.workflow_run.id), made $($newest.created_at)"
-          gh run download $newest.workflow_run.id --repo $env:GITHUB_REPOSITORY -n windows-installer -D installer
+          gh run download $newest.workflow_run.id --repo $repo -n windows-installer -D installer
 
       - name: Install
         shell: pwsh
