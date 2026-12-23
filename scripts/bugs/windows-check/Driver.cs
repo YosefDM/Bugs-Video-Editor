@@ -44,6 +44,25 @@ public static class BugsInput
         mouse_event(LeftUp, 0, 0, 0, UIntPtr.Zero);
     }
 
+    // As a hand drags a file: press, hold a moment, start moving slowly, then carry it over.
+    public static void DragSlowly(int x1, int y1, int x2, int y2)
+    {
+        SetCursorPos(x1, y1);
+        Thread.Sleep(300);
+        mouse_event(LeftDown, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(400);
+        for (int i = 1; i <= 10; i++) {
+            SetCursorPos(x1 + i, y1 + i);
+            Thread.Sleep(40);
+        }
+        for (int i = 1; i <= 80; i++) {
+            SetCursorPos(x1 + 10 + (x2 - x1 - 10) * i / 80, y1 + 10 + (y2 - y1 - 10) * i / 80);
+            Thread.Sleep(25);
+        }
+        Thread.Sleep(600);
+        mouse_event(LeftUp, 0, 0, 0, UIntPtr.Zero);
+    }
+
     public static void Scroll(int x, int y, int clicks)
     {
         SetCursorPos(x, y);

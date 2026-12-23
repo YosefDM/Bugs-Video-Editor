@@ -22,10 +22,6 @@ jobs:
           - name: part-2
             touch: mouse
             sections: collage,collage2,header,usb,touch,bugs,drags,options,undo,files,dragdrop,heic,missing,encoder,originals
-          # TEMPORARY: the touch section again with Qt Quick's own touch handling, to compare.
-          - name: touch-native
-            touch: native
-            sections: touch
     steps:
       - uses: actions/checkout@v7
         with:

@@ -108,6 +108,8 @@ function Find([string]$pattern, [double]$wait = 8, [string]$type = '') {
         if ($wait -le 0) { break }
         Start-Sleep -Milliseconds 400
     } while ((Get-Date) -lt $until)
+    $e = Reveal $pattern
+    if ($e -and ($type -eq '' -or $e.Current.ControlType.ProgrammaticName -like "*$type")) { return (Settle $e) }
     return $null
 }
 
@@ -186,32 +188,48 @@ function Centre($e) {
     return @([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
 }
 
-# Scrolls the panel a control is in until it is on screen.
+# Scrolls the panel a control is in until it is on screen. Gives up when scrolling no longer
+# moves it, so a control that cannot be shown costs only a few seconds.
 function Reveal([string]$pattern) {
     $w = Win
     if (-not $w) { return $null }
-    for ($i = 0; $i -lt 25; $i++) {
+    $lastY = $null; $stuck = 0
+    for ($i = 0; $i -lt 14; $i++) {
         $hidden = $null
         foreach ($e in $w.FindAll($scope::Descendants, $trueCondition)) {
             try { if ($e.Current.Name -like $pattern) { if (-not $e.Current.IsOffscreen) { return $e }; $hidden = $e } } catch {}
         }
         if (-not $hidden) { return $null }
         $r = $hidden.Current.BoundingRectangle
+        if ($lastY -ne $null -and $r.Y -eq $lastY) { $stuck++; if ($stuck -ge 2) { return $null } } else { $stuck = 0 }
+        $lastY = $r.Y
         $wr = $w.Current.BoundingRectangle
         # The side panel on the right, or the library on the left.
         $x = if ($r.X -gt $wr.X + $wr.Width / 2) { [int]($wr.X + $wr.Width - 200) } else { [int]($wr.X + 200) }
         $y = [int]($wr.Y + $wr.Height / 2)
         $down = ($r.Y -gt $wr.Y + $wr.Height / 2) -or [double]::IsInfinity($r.Y)
         [BugsInput]::Scroll($x, $y, $(if ($down) { -3 } else { 3 }))
-        Start-Sleep -Milliseconds 500
+        Start-Sleep -Milliseconds 600
     }
     return $null
 }
 
+function Settle($e) {
+    if (-not $e) { return $e }
+    $last = $null
+    for ($i = 0; $i -lt 12; $i++) {
+        try { $r = $e.Current.BoundingRectangle } catch { return $e }
+        if ($last -and $r.X -eq $last.X -and $r.Y -eq $last.Y) { return $e }
+        $last = $r
+        Start-Sleep -Milliseconds 250
+    }
+    return $e
+}
+
 function Click([string]$pattern, [double]$wait = 8) {
     $e = Find $pattern 2
-    if (-not $e) { $e = Reveal $pattern }
     if (-not $e) { $e = Find $pattern $wait }
+    $e = Settle $e
     if (-not $e) { Note "  (no control '$pattern' to click)"; return $false }
     $c = Centre $e
     [BugsInput]::Click($c[0], $c[1])
@@ -321,7 +339,7 @@ function Stop-Bugs() {
 function Start-Bugs([string[]]$files, [hashtable]$environment = @{}, [bool]$keep = $false, [bool]$welcomed = $true, [string[]]$arguments = @()) {
     Stop-Bugs
     if (-not $keep) { Remove-Item -Recurse -Force $Settings -ErrorAction SilentlyContinue }
-    New-Item -Path "$Settings\simple" -Force | Out-Null
+    if (-not (Test-Path "$Settings\simple")) { New-Item -Path "$Settings\simple" -Force | Out-Null }
     if ($welcomed) { Set-ItemProperty -Path "$Settings\simple" -Name welcomed -Value 'true' }
     if ($files.Count -gt 0) {
         New-ItemProperty -Path "$Settings\simple" -Name originals -PropertyType MultiString -Value $files -Force | Out-Null
@@ -400,7 +418,8 @@ function Probe([string]$file) {
 function Brightness([string]$file, [double]$at, [string]$crop = '1:1:0:0') {
     $p = $crop.Split(':')
     $filter = "crop=iw*{0}:ih*{1}:iw*{2}:ih*{3},signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -f $p[0], $p[1], $p[2], $p[3]
-    $text = & $Ffmpeg -v error -ss $at -i $file -frames:v 1 -vf $filter -f null - 2>$null | Out-String
+    $seek = if ($at -gt 0) { @('-ss', $at) } else { @() }
+    $text = & $Ffmpeg -v error @seek -i $file -frames:v 1 -vf $filter -f null - 2>$null | Out-String
     if ($text -match 'YAVG=([0-9.]+)') { return [double]$Matches[1] }
     return -1
 }
@@ -410,7 +429,8 @@ function Brightness([string]$file, [double]$at, [string]$crop = '1:1:0:0') {
 function Busyness([string]$file, [double]$at, [string]$crop = '1:1:0:0', [string]$kernel = '0 -1 0 -1 4 -1 0 -1 0') {
     $p = $crop.Split(':')
     $filter2 = "crop=iw*{0}:ih*{1}:iw*{2}:ih*{3},format=gray,convolution='{4}:{4}:{4}:{4}',signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -f $p[0], $p[1], $p[2], $p[3], $kernel
-    $text = & $Ffmpeg -v error -ss $at -i $file -frames:v 1 -vf $filter2 -f null - 2>$null | Out-String
+    $seek = if ($at -gt 0) { @('-ss', $at) } else { @() }
+    $text = & $Ffmpeg -v error @seek -i $file -frames:v 1 -vf $filter2 -f null - 2>$null | Out-String
     if ($text -match 'YAVG=([0-9.]+)') { return [double]$Matches[1] }
     return -1
 }
@@ -513,7 +533,11 @@ Section 'library' {
     # Adding with Windows' own file dialog: type the file's path and press Enter.
     [void](Click 'Add videos or photos'); Start-Sleep 3
     $dialog = Windows | Where-Object { try { $_.Current.ClassName -eq '#32770' } catch { $false } } | Select-Object -First 1
-    Check "Windows' file dialog opens" ($dialog -ne $null)
+    if (-not $dialog) {
+        $wc = New-Object System.Windows.Automation.PropertyCondition($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::Window)
+        $w = Win; if ($w) { $dialog = $w.FindFirst($scope::Descendants, $wc) }
+    }
+    Check "Windows' file dialog opens" ($dialog -ne $null) $(if ($dialog) { $dialog.Current.Name })
     if ($dialog) {
         Keys '%n'; Keys "$Media\noisy.mp4"; Keys '{ENTER}'; Start-Sleep 8
         Front
@@ -735,6 +759,8 @@ Section 'text' {
     $colour = Find 'Colour *'; if ($colour) { $c = Centre $colour; [BugsInput]::Click($c[0], $c[1]); Start-Sleep 1 }
     [void](DragBy 'Words on the picture: Shalom' 0 -120)
     $region = RegionOf 'Words on the picture: Shalom'
+    $wr = (Find 'Words on the picture: Shalom').Current.BoundingRectangle; $pr = (Find 'The picture').Current.BoundingRectangle
+    Note "  words at $wr, picture at $pr, region $region"
     $saved = Finish
     if ($saved) {
         $a = Brightness "$Media\clip.mp4" 1 $region; $b = Brightness $saved 1 $region
@@ -811,9 +837,10 @@ Section 'collage' {
     [void](TypeInto 'Wide' '5'); [void](TypeInto 'High' '5')
     $saved = Finish 120
     if ($saved) { $s = ImageSize $saved; Check 'a typed size saves at that size' (Near ($s[0] / $s[1]) 1 0.01) "$($s[0])x$($s[1])" } else { Check 'the typed size saves' $false }
-    # One photo out, then one back in from the list.
-    $area = Find 'Shuffle the photos'
-    [void](Click 'Back to my photos'); Check 'leaving asks first' (Exists 'Stay'); [void](Click 'Stay')
+    # Leaving with a change not saved asks first; Stay stays.
+    [void](Click 'Shuffle the photos'); Start-Sleep 2
+    [void](Click 'Back to my photos'); Check 'leaving with a change not saved asks first' (Exists 'Stay')
+    [void](Click 'Stay'); Check 'Stay keeps the collage' (Exists 'Collage photo 1')
 }
 
 Section 'header' {
@@ -961,7 +988,8 @@ Section 'drags' {
     Check 'dragging its end edge moves the end' ((Value 'To') -ne $b) ("{0} -> {1}" -f $b, (Value 'To'))
     # The hide box on the picture: a corner resizes it, the middle moves it.
     $r0 = (Find 'Hide box').Current.BoundingRectangle
-    [void](DragBy 'Hide corner bottom right' -120 -80)
+    $corner = Find 'Hide corner bottom right'
+    if ($corner) { $cc = Centre $corner; [BugsInput]::Drag($cc[0] - 6, $cc[1] - 6, $cc[0] - 126, $cc[1] - 86, 25); Start-Sleep 1 }
     $r1 = (Find 'Hide box').Current.BoundingRectangle
     Check 'a corner resizes the hide box' ($r1.Width -lt $r0.Width - 40) "$($r0.Width) -> $($r1.Width)"
     [void](DragBy 'Hide box' 60 40)
@@ -971,7 +999,8 @@ Section 'drags' {
     # The crop box: a corner makes it smaller, and the saved video is that size.
     [void](Tool 'Crop'); [void](Click 'Free')
     $c0 = (Find 'Crop box').Current.BoundingRectangle
-    [void](DragBy 'Crop corner top left' 150 90)
+    $corner = Find 'Crop corner top left'
+    if ($corner) { $cc = Centre $corner; [BugsInput]::Drag($cc[0] + 10, $cc[1] + 10, $cc[0] + 160, $cc[1] + 100, 25); Start-Sleep 1 }
     $c1 = (Find 'Crop box').Current.BoundingRectangle
     Check 'a corner resizes the crop box' ($c1.Width -lt $c0.Width - 60) "$($c0.Width) -> $($c1.Width)"
     [void](DragBy 'Crop box' -40 -30)
@@ -999,8 +1028,10 @@ Section 'options' {
     foreach ($font in @('Clean', 'Rounded', 'Classic', 'Headline', 'Handwritten', 'Fancy')) {
         Check "the $font font can be picked" (Click $font)
     }
-    [void](Click 'Clean'); $saved = Finish; if ($saved) { $looks['Clean'] = Busyness $saved 1 '0.6:0.3:0.2:0.35' }
-    [void](Click 'Fancy'); $saved = Finish; if ($saved) { $looks['Fancy'] = Busyness $saved 1 '0.6:0.3:0.2:0.35' }
+    $region = RegionOf 'Words on the picture: Shalom' 0.02
+    [void](Click 'Clean'); $saved = Finish; if ($saved) { $looks['Clean'] = Busyness $saved 1 $region }
+    [void](Click 'Words on the picture: Shalom')
+    [void](Click 'Fancy'); $saved = Finish; if ($saved) { $looks['Fancy'] = Busyness $saved 1 $region }
     Check 'a different font looks different on the saved video' (($looks.Count -eq 2) -and -not (Near $looks['Clean'] $looks['Fancy'] 0.05)) ("Clean {0}, Fancy {1}" -f $looks['Clean'], $looks['Fancy'])
     [void](Click 'Add text'); Keys 'Mazel'; Keys '{ENTER}'; Keys 'Tov'
     $labels = FindAll 'Words on the picture:*'
@@ -1060,6 +1091,7 @@ Section 'collage2' {
     [void](Click 'Done'); Check 'Done lets go of the photo' (-not (Exists 'Take this photo out'))
     [void](Click 'Collage photo 2'); [void](Click 'Take this photo out'); Start-Sleep 2
     Check 'Take this photo out leaves one photo' (-not (Exists 'Collage photo 2'))
+    [void](Click 'Originals'); [void](Click 'Show Photos')
     [void](Click 'photo3.jpg'); Start-Sleep 3
     Check 'tapping a photo in the list adds it to the collage' (Exists 'Collage photo 2')
     # A sticker on top: move it, resize it, turn it, bring it forward and back, remove it.
@@ -1101,10 +1133,10 @@ Section 'undo' {
     [void](Click 'Redo'); $w3 = (Find 'Crop box').Current.BoundingRectangle.Width
     Check 'Crop: undo and redo' (($w1 -lt $w0 - 20) -and (Near $w2 $w0 2) -and (Near $w3 $w1 2)) "$w0, $w1, $w2, $w3"
     [void](Click 'Original')
-    [void](Tool 'Hide'); [void](Click 'Hide a part'); $a = Exists 'Hide box'
-    [void](Click 'Undo'); $b = Exists 'Hide box'; [void](Click 'Redo'); $c = Exists 'Hide box'
+    [void](Tool 'Hide'); [void](Click 'Hide a part'); $a = Exists 'Hidden part 1 on the strip'
+    [void](Click 'Undo'); $b = Exists 'Hidden part 1 on the strip'; [void](Click 'Redo'); $c = Exists 'Hidden part 1 on the strip'
     Check 'Hide: undo and redo' ($a -and -not $b -and $c)
-    [void](Click 'Remove')
+    [void](Click 'Hidden part 1 on the strip'); [void](Click 'Remove')
     [void](Tool 'Picture'); [void](DragSlider 'Light:*' 0.85); $a = NameOf 'Light:*'
     [void](Click 'Undo'); $b = NameOf 'Light:*'; [void](Click 'Redo'); $c = NameOf 'Light:*'
     Check 'Lighter: undo and redo' (($a -notlike '*as it was*') -and ($b -like '*as it was*') -and ($c -eq $a)) "$a | $b | $c"
@@ -1153,16 +1185,18 @@ Section 'dragdrop' {
     [void](Start-Bugs @())
     $bugs = Win
     try { $bugs.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState('Normal') } catch {}
-    try { $t = $bugs.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(900, 40); $t.Resize(1000, 980) } catch {}
+    try { $t = $bugs.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(700, 40); $t.Resize(1200, 980) } catch {}
     Start-Process explorer.exe "$Media\drop"; Start-Sleep 5
     $explorer = Windows | Where-Object { try { $_.Current.Name -like 'drop*' } catch { $false } } | Select-Object -First 1
-    if ($explorer) { try { $t = $explorer.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(0, 40); $t.Resize(880, 700) } catch {} }
+    if ($explorer) { try { $t = $explorer.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $t.Move(0, 40); $t.Resize(680, 700) } catch {} }
     Start-Sleep 2
     $file = if ($explorer) { FindIn $explorer 'dropped*' } else { $null }
     Check 'Explorer shows the file to drag' ($file -ne $null)
     if ($file) {
         $c = Centre $file
-        [BugsInput]::Drag($c[0], $c[1], 1400, 500, 60); Start-Sleep 6
+        $target = Find 'The picture' 3
+        $t = if ($target) { Centre $target } else { @(1400, 500) }
+        [BugsInput]::DragSlowly($c[0], $c[1], $t[0], $t[1]); Start-Sleep 6
         Check 'a file dragged from Explorer onto BUGS! is added' (Exists 'dropped.mp4')
         Check 'and opens' ((Find 'Trim' 10) -ne $null)
     }
@@ -1186,9 +1220,10 @@ Section 'heic' {
 
 Section 'missing' {
     Copy-Item "$Media\clip.mp4" "$Media\gone.mp4" -Force
-    [void](Start-Bugs @() @{} $false $true @("$Media\gone.mp4"))
-    [void](Click 'Close'); Start-Sleep 1
-    Remove-Item "$Media\gone.mp4" -Force
+    [void](Start-Bugs @() @{} $false $true @("$Media\long.mp4", "$Media\gone.mp4"))
+    Start-Sleep 4
+    Remove-Item "$Media\gone.mp4" -Force -ErrorAction SilentlyContinue
+    Check 'the file could be taken away (it was not held open)' (-not (Test-Path "$Media\gone.mp4"))
     Start-Sleep 13
     Check 'a file deleted while listed shows as missing' (Exists 'gone.mp4, missing')
     [void](Click 'gone.mp4, missing'); Start-Sleep 1

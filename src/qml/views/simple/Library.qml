@@ -382,7 +382,9 @@ Rectangle {
 
                         // Takes it off this list only. The file itself stays where it is.
                         Rectangle {
-                            visible: !cell.modelData.done && cellMouse.containsMouse && !simple.collagePicking && !simple.collageActive
+                            // On the tile under the pointer, and on the open file's tile, since a
+                            // finger on Levi's touch screen has no pointer to hover with.
+                            visible: !cell.modelData.done && (cellMouse.containsMouse || cell.modelData.selected) && !simple.collagePicking && !simple.collageActive
                             anchors.right: parent.right
                             anchors.top: parent.top
                             anchors.margins: 6
