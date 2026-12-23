@@ -213,11 +213,21 @@ jobs:
   check:
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        touch: ['mouse', 'native', 'nomousefromtouch']
+        include:
+          - name: part-1
+            touch: mouse
+            sections: start,library,player,trim,cut,crop,hide,picture,sound,caption,text,savepicture,stop,photo,originals
+          - name: part-2
+            touch: mouse
+            sections: collage,collage2,header,usb,touch,bugs,drags,options,undo,files,dragdrop,heic,missing,encoder,originals
+          # TEMPORARY: the touch section again with Qt Quick's own touch handling, to compare.
+          - name: touch-native
+            touch: native
+            sections: touch
     steps:
       - uses: actions/checkout@v7
         with:
@@ -237,12 +247,12 @@ jobs:
 
       - name: Use every feature
         shell: powershell
-        run: scripts\bugs\windows-check\check.ps1 -Out C:\check -App C:\bugs -Touch '${{ matrix.touch }}'
+        run: scripts\bugs\windows-check\check.ps1 -Out C:\check -App C:\bugs -Touch '${{ matrix.touch }}' -Only '${{ matrix.sections }}'
 
       - name: Keep the results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: windows-check-${{ matrix.touch }}
+          name: windows-check-${{ matrix.name }}
           path: C:\check
           if-no-files-found: ignore

@@ -3495,6 +3495,13 @@ void SimpleController::afterSaved(const QString &path, const QString &message)
 
 void SimpleController::detectHardwareEncoder()
 {
+    // For the Windows check: BUGS_HARDWARE_ENCODER=1 uses the graphics card's encoder without
+    // trying it first, so a computer without one shows that Finish falls back to x264.
+    const QByteArray forced = qgetenv("BUGS_HARDWARE_ENCODER");
+    if (!forced.isEmpty()) {
+        m_hardwareEncoder = forced == "1" ? 1 : 0;
+        return;
+    }
     QPointer<SimpleController> self(this);
     (void) QtConcurrent::run([self]() {
         // A very short test encode. If the laptop's graphics can't do it, Finish uses x264.

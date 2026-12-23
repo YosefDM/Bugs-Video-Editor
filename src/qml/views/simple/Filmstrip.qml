@@ -118,6 +118,8 @@ Item {
             readonly property var modelData: simple.hides[index] || ({ start: 0, end: 0, blur: false })
             readonly property bool selected: strip.hideTool && index === simple.selectedHide
 
+            Accessible.role: Accessible.Grip
+            Accessible.name: "Hidden part " + (index + 1) + " on the strip"
             x: strip.xForFrame(modelData.start)
             width: Math.max(4, strip.xForFrame(modelData.end) - x)
             height: strip.height
@@ -177,6 +179,8 @@ Item {
 
             Rectangle {
                 visible: band.selected
+                Accessible.role: Accessible.Grip
+                Accessible.name: "Start of hidden part " + (band.index + 1)
                 x: -5
                 y: -3
                 width: 10
@@ -198,6 +202,8 @@ Item {
 
             Rectangle {
                 visible: band.selected
+                Accessible.role: Accessible.Grip
+                Accessible.name: "End of hidden part " + (band.index + 1)
                 x: parent.width - 5
                 y: -3
                 width: 10
@@ -223,6 +229,8 @@ Item {
     Rectangle {
         id: selection
 
+        Accessible.role: Accessible.Grip
+        Accessible.name: "Red box"
         visible: strip.cutTool && simple.hasSelection
         x: strip.xForFrame(simple.selectionStart)
         width: strip.xForFrame(simple.selectionEnd) - x
@@ -299,6 +307,8 @@ Item {
         }
 
         Rectangle {
+            Accessible.role: Accessible.Grip
+            Accessible.name: "Start of the red box"
             x: -5
             y: -3
             width: 10
@@ -319,6 +329,8 @@ Item {
         }
 
         Rectangle {
+            Accessible.role: Accessible.Grip
+            Accessible.name: "End of the red box"
             x: parent.width - 5
             y: -3
             width: 10

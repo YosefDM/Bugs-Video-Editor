@@ -55,11 +55,14 @@ const int kNarrowWindow = 1100;
 const int kNarrowSideWidth = 240;
 const int kControlsHeight = 190; // room above the strip for the playhead's handle
 
-// TEMPORARY, for finding why a finger does nothing on Windows: BUGS_TOUCH=native lets Qt Quick
-// take touch itself, and BUGS_TOUCH_LOG=1 logs where each touch and mouse event goes.
-bool touchNative()
+// TEMPORARY, for comparing on Windows: BUGS_TOUCH=native leaves touch to Qt Quick, =off has the
+// views refuse it (as in 1.2.0's first test build), and BUGS_TOUCH_LOG=1 logs where each touch
+// and mouse event goes.
+enum class TouchMode { Mouse, Native, Off };
+TouchMode touchMode()
 {
-    return qgetenv("BUGS_TOUCH") == "native";
+    const QByteArray mode = qgetenv("BUGS_TOUCH");
+    return mode == "native" ? TouchMode::Native : mode == "off" ? TouchMode::Off : TouchMode::Mouse;
 }
 bool touchLog()
 {
@@ -185,10 +188,8 @@ QQuickWidget *SimpleModeWidget::addView(const QString &fileName)
     }
     // Keeps keyboard focus on the page unless a text box wants it.
     view->setFocusPolicy(Qt::ClickFocus);
-    // A finger works like the mouse. Taken as touch, a tap never put the cursor in a time box,
-    // because only a click gives the panel the keyboard, and sliders could not be dragged on
-    // Levi's touch screen.
-    view->setAttribute(Qt::WA_AcceptTouchEvents, touchNative());
+    // Touch is taken so that touchAsMouse() sees it.
+    view->setAttribute(Qt::WA_AcceptTouchEvents, touchMode() != TouchMode::Off);
     m_views << view;
     return view;
 }
@@ -250,7 +251,7 @@ void SimpleModeWidget::enter(QWidget *videoWidget)
     m_videoWidget->installEventFilter(this);
     // As for the other views: a finger drags the crop box and the words like the mouse does.
     m_videoAcceptedTouch = video->testAttribute(Qt::WA_AcceptTouchEvents);
-    video->setAttribute(Qt::WA_AcceptTouchEvents, touchNative());
+    video->setAttribute(Qt::WA_AcceptTouchEvents, touchMode() != TouchMode::Off);
 
     qApp->installEventFilter(this);
     show();
@@ -313,11 +314,19 @@ bool SimpleModeWidget::eventFilter(QObject *watched, QEvent *event)
             break;
         }
     }
-    if (m_active && touchNative() && event->type() == QEvent::TouchBegin) {
-        // A tap gives the panel the keyboard, as a click does, so a time box can be typed in.
-        if (auto *view = qobject_cast<QQuickWidget *>(watched)) {
-            if (m_views.contains(view) && !view->hasFocus())
-                view->setFocus(Qt::MouseFocusReason);
+    if (m_active && touchMode() == TouchMode::Mouse) {
+        switch (event->type()) {
+        case QEvent::TouchBegin:
+        case QEvent::TouchUpdate:
+        case QEvent::TouchEnd:
+        case QEvent::TouchCancel: {
+            auto *view = qobject_cast<QQuickWidget *>(watched);
+            if (view && (m_views.contains(view) || watched == m_videoWidget))
+                return touchAsMouse(view, static_cast<QTouchEvent *>(event));
+            break;
+        }
+        default:
+            break;
         }
     }
     if (m_active) {
@@ -353,6 +362,63 @@ bool SimpleModeWidget::eventFilter(QObject *watched, QEvent *event)
         }
     }
     return QWidget::eventFilter(watched, event);
+}
+
+// Levi's laptop has a touch screen, and a finger must do just what the mouse does. Windows turns
+// a tap into a click itself, but Qt Quick ignores those clicks because it handles touch on its
+// own, and its own handling never finished a tap on a time box, so the cursor never appeared, nor
+// let a slider be dragged. So each touch on Simple mode's views is handed on as the press, moves
+// and release of the mouse, with the keyboard going to the panel tapped, as a click gives it.
+// Only the first finger counts; Advanced keeps Shotcut's own touch handling.
+bool SimpleModeWidget::touchAsMouse(QWidget *view, QTouchEvent *touch)
+{
+    touch->accept();
+    const QEventPoint *point = nullptr;
+    if (touch->type() == QEvent::TouchBegin) {
+        if (touch->points().isEmpty())
+            return true;
+        point = &touch->points().constFirst();
+        m_touchId = point->id();
+        m_touchView = view;
+    } else {
+        if (view != m_touchView)
+            return true;
+        point = touch->pointById(m_touchId);
+        if (!point)
+            return true;
+    }
+    QEvent::Type type = QEvent::MouseMove;
+    Qt::MouseButton button = Qt::NoButton;
+    Qt::MouseButtons buttons = Qt::LeftButton;
+    if (touch->type() == QEvent::TouchBegin) {
+        type = QEvent::MouseButtonPress;
+        button = Qt::LeftButton;
+        if (view->focusPolicy() & Qt::ClickFocus)
+            view->setFocus(Qt::MouseFocusReason);
+    } else if (touch->type() == QEvent::TouchEnd || touch->type() == QEvent::TouchCancel
+               || point->state() == QEventPoint::State::Released) {
+        type = QEvent::MouseButtonRelease;
+        button = Qt::LeftButton;
+        buttons = Qt::NoButton;
+    } else if (point->state() == QEventPoint::State::Stationary) {
+        return true;
+    }
+    const QPointF local = point->position();
+    const QPointF scene = view->mapTo(view->window(), local);
+    QMouseEvent mouse(type,
+                      local,
+                      scene,
+                      point->globalPosition(),
+                      button,
+                      buttons,
+                      touch->modifiers(),
+                      QPointingDevice::primaryPointingDevice());
+    if (type == QEvent::MouseButtonRelease) {
+        m_touchView.clear();
+        m_touchId = -1;
+    }
+    QCoreApplication::sendEvent(view, &mouse);
+    return true;
 }
 
 bool SimpleModeWidget::isPlayerKeyFor(QObject *watched) const

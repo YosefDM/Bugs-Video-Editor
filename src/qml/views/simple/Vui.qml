@@ -21,6 +21,16 @@ Shotcut.VuiBase {
         drop.accept();
     }
 
+    // Where the picture is, for screen readers and the Windows check. It takes no input.
+    Item {
+        x: root.frameX
+        y: root.frameY
+        width: root.frameW
+        height: root.frameH
+        Accessible.role: Accessible.Graphic
+        Accessible.name: "The picture"
+    }
+
     // With no file open, the player can still hold the last picture it showed, or the full
     // editor's black frame after Back to Simple. Cover it with the plain background.
     Rectangle {
@@ -154,6 +164,9 @@ Shotcut.VuiBase {
 
                 required property var modelData
 
+                Accessible.role: Accessible.Grip
+                Accessible.name: "Crop corner " + (modelData.ySide ? "bottom " : "top ") + (modelData.xSide ? "right" : "left")
+
                 x: root.cropX + (modelData.xSide ? root.cropW : 0) - 22
                 y: root.cropY + (modelData.ySide ? root.cropH : 0) - 22
                 width: 44
@@ -281,6 +294,9 @@ Shotcut.VuiBase {
                 id: hideCorner
 
                 required property var modelData
+
+                Accessible.role: Accessible.Grip
+                Accessible.name: "Hide corner " + (modelData.ySide ? "bottom " : "top ") + (modelData.xSide ? "right" : "left")
 
                 // Inside the box, so a whole-picture box still has corners to grab.
                 x: hideLayer.ax + (modelData.xSide ? hideLayer.aw - width : 0)
