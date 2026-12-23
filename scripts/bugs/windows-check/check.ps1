@@ -10,8 +10,7 @@ param(
     [string]$Out = "C:\check",
     [string]$App = "C:\bugs",
     [string]$Media = "C:\media",
-    [string]$Only = "",  # run just these sections, comma-separated
-    [string]$Touch = ""  # TEMPORARY: BUGS_TOUCH for every start, while finding the touch fix
+    [string]$Only = ""   # run just these sections, comma-separated
 )
 $ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -87,7 +86,7 @@ function OnScreen($e, $wr) {
         $r = $c.BoundingRectangle
         if ($r.Width -le 0 -or $r.Height -le 0 -or [double]::IsInfinity($r.X)) { return $false }
         $x = $r.X + $r.Width / 2; $y = $r.Y + $r.Height / 2
-        return -not ($x -lt $wr.X -or $x -gt $wr.X + $wr.Width -or $y -lt $wr.Y + 30 -or $y -gt $wr.Y + $wr.Height - 8)
+        return -not ($x -lt $wr.X -or $x -gt $wr.X + $wr.Width -or $y -lt $wr.Y + 30 -or $y -gt $wr.Y + $wr.Height - 40)
     } catch { return $false }
 }
 
@@ -98,6 +97,8 @@ function InView($e, $wr) {
     if (-not (OnScreen $e $wr)) { return $false }
     try {
         $r = $e.Current.BoundingRectangle; $y = $r.Y + $r.Height / 2
+        # Only the side panel on the right scrolls under its own edges.
+        if ($r.X + $r.Width / 2 -lt $wr.X + $wr.Width - 470) { return $true }
         $p = $walker.GetParent($e)
         for ($i = 0; $p -and $i -lt 40; $i++) {
             if ($p.Current.ControlType -eq [System.Windows.Automation.ControlType]::Pane) {
@@ -190,6 +191,29 @@ function ClickOn($e) {
     [BugsInput]::Click($c[0], $c[1])
     Start-Sleep -Milliseconds 900
     return $true
+}
+
+# Scrolls the side panel right to its end, for what is at the very bottom of it.
+function PanelEnd() {
+    $w = Win
+    if (-not $w) { return }
+    $wr = $w.Current.BoundingRectangle
+    for ($i = 0; $i -lt 8; $i++) { [BugsInput]::Scroll([int]($wr.X + $wr.Width - 200), [int]($wr.Y + $wr.Height / 2), -5); Start-Sleep -Milliseconds 250 }
+    Start-Sleep 1
+}
+
+# The first sticker of the picker under Background, scrolled to: it is the one below Cancel.
+function BackdropSticker() {
+    for ($i = 0; $i -lt 10; $i++) {
+        $cancel = Find 'Cancel' 1
+        $below = if ($cancel) { $cancel.Current.BoundingRectangle.Y } else { 0 }
+        $sticker = Controls | Where-Object { try { $_.Current.Name -like 'Add sticker: *' -and $_.Current.BoundingRectangle.Y -gt $below + 10 } catch { $false } } | Select-Object -First 1
+        $w = Win; $wr = $w.Current.BoundingRectangle
+        if ($sticker -and (InView $sticker $wr)) { return (Settle $sticker) }
+        [BugsInput]::Scroll([int]($wr.X + $wr.Width - 200), [int]($wr.Y + $wr.Height / 2), -2)
+        Start-Sleep -Milliseconds 600
+    }
+    return $null
 }
 
 function Front() {
@@ -377,10 +401,6 @@ function Start-Bugs([string[]]$files, [hashtable]$environment = @{}, [bool]$keep
     $info.UseShellExecute = $false
     if ($arguments.Count -gt 0) { $info.Arguments = ($arguments | ForEach-Object { '"' + $_ + '"' }) -join ' ' }
     $info.EnvironmentVariables['QT_SCALE_FACTOR'] = '1.5'
-    if ($Touch -ne '') {
-        $info.EnvironmentVariables['BUGS_TOUCH_LOG'] = '1'
-        if ($Touch -ne 'mouse') { $info.EnvironmentVariables['BUGS_TOUCH'] = $Touch }
-    }
     foreach ($k in $environment.Keys) { $info.EnvironmentVariables[$k] = $environment[$k] }
     [void][System.Diagnostics.Process]::Start($info)
     $script:running = $script:section
@@ -592,7 +612,7 @@ Section 'library' {
 }
 
 Section 'player' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'long.mp4')
+    [void](Start-Bugs $AllMedia); Check 'long.mp4 opens' (Open-File 'long.mp4')
     $v0 = Number 'Where the video is'
     [void](Click 'Play'); Start-Sleep 3
     $v1 = Number 'Where the video is'
@@ -649,7 +669,7 @@ Section 'player' {
 }
 
 Section 'trim' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'clip.mp4')
+    [void](Start-Bugs $AllMedia); Check 'clip.mp4 opens' (Open-File 'clip.mp4')
     [void](Tool 'Trim')
     [void](TypeInto 'Starts at' '0:01'); [void](TypeInto 'Ends at' '0:04')
     Check 'typed times are taken' (((Value 'Starts at') -eq '0:01') -and ((Value 'Ends at') -eq '0:04')) ("{0} to {1}" -f (Value 'Starts at'), (Value 'Ends at'))
@@ -664,7 +684,7 @@ Section 'trim' {
 }
 
 Section 'cut' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'long.mp4')
+    [void](Start-Bugs $AllMedia); Check 'long.mp4 opens' (Open-File 'long.mp4')
     [void](Tool 'Cut out')
     [void](TypeInto 'From' '0:20'); [void](TypeInto 'To' '0:25')
     Check 'the red box takes the typed times' (((Value 'From') -eq '0:20') -and ((Value 'To') -eq '0:25')) ("{0} to {1}" -f (Value 'From'), (Value 'To'))
@@ -688,7 +708,7 @@ Section 'cut' {
 }
 
 Section 'crop' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'clip.mp4')
+    [void](Start-Bugs $AllMedia); Check 'clip.mp4 opens' (Open-File 'clip.mp4')
     [void](Tool 'Crop')
     foreach ($shape in @(@('Square', 1.0), @('9:16', 0.5625), @('4:5', 0.8))) {
         [void](Click $shape[0])
@@ -712,7 +732,7 @@ Section 'crop' {
 }
 
 Section 'hide' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'clip.mp4')
+    [void](Start-Bugs $AllMedia); Check 'clip.mp4 opens' (Open-File 'clip.mp4')
     [void](Tool 'Hide')
     [void](Click 'Hide a part'); Start-Sleep 1
     Check 'Hide a part adds one, with a box on the picture' (Exists 'Hide box')
@@ -736,7 +756,7 @@ Section 'hide' {
 }
 
 Section 'picture' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'clip.mp4')
+    [void](Start-Bugs $AllMedia); Check 'clip.mp4 opens' (Open-File 'clip.mp4')
     [void](Tool 'Picture')
     [void](DragSlider 'Light:*' 0.9)
     $name = (Find 'Light:*').Current.Name
@@ -745,13 +765,14 @@ Section 'picture' {
     if ($saved) { $a = Brightness "$Media\clip.mp4" 2; $b = Brightness $saved 2; Check 'Lighter saves a lighter video' ($b -gt $a + 12) "$a -> $b" } else { Check 'Lighter saves' $false }
     [void](Click 'Back to as it was'); Check 'Back to as it was resets it' ((Find 'Light:*').Current.Name -like '*as it was*')
     # An old tape: the scan, then the held picture over the tear.
-    [void](Click 'tape.mp4'); Start-Sleep 4
+    Check 'the old tape opens' (Open-File 'tape.mp4')
     [void](Tool 'Picture')
     [void](Click 'Clean up an old tape'); Start-Sleep 1
     Check 'Clean up an old tape switches on' (IsOn 'Clean up an old tape')
     $saved = Finish
     if ($saved) {
         $p = Probe $saved
+        Check 'what was saved is the tape' ((Split-Path $saved -Leaf) -like 'tape*') (Split-Path $saved -Leaf)
         Check 'the cleaned-up tape saves at full length' (Near $p.Duration 6 0.15) $p.Duration
         $kernel = '0 -1 0 0 2 0 0 -1 0'
         $torn = Busyness "$Media\tape.mp4" (95.5 / 30) '1:0.85:0:0' $kernel
@@ -761,7 +782,7 @@ Section 'picture' {
 }
 
 Section 'sound' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'noisy.mp4')
+    [void](Start-Bugs $AllMedia); Check 'noisy.mp4 opens' (Open-File 'noisy.mp4')
     [void](Tool 'Sound')
     [void](DragSlider 'Volume:*' 0.6)
     $name = (Find 'Volume:*').Current.Name
@@ -778,7 +799,7 @@ Section 'sound' {
 }
 
 Section 'caption' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'clip.mp4')
+    [void](Start-Bugs $AllMedia); Check 'clip.mp4 opens' (Open-File 'clip.mp4')
     [void](Tool 'Caption')
     [void](TypeInto 'Name' 'Moshe Cohen'); [void](TypeInto 'Second line*' 'Bar Mitzvah')
     foreach ($style in @('Bar', 'Center', 'Bold')) {
@@ -794,7 +815,7 @@ Section 'caption' {
 }
 
 Section 'text' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'clip.mp4')
+    [void](Start-Bugs $AllMedia); Check 'clip.mp4 opens' (Open-File 'clip.mp4')
     [void](Tool 'Text')
     [void](Click 'Add text'); Start-Sleep 1
     [void](TypeInto 'Words' 'Shalom' $false)
@@ -817,7 +838,7 @@ Section 'text' {
 }
 
 Section 'savepicture' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'clip.mp4')
+    [void](Start-Bugs $AllMedia); Check 'clip.mp4 opens' (Open-File 'clip.mp4')
     [void](Tool 'Save picture')
     $before = FinishedFiles
     [void](Click 'Save this picture'); Start-Sleep 4
@@ -829,7 +850,7 @@ Section 'savepicture' {
 }
 
 Section 'stop' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'long.mp4')
+    [void](Start-Bugs $AllMedia); Check 'long.mp4 opens' (Open-File 'long.mp4')
     [void](Tool 'Picture'); [void](DragSlider 'Light:*' 0.8)
     $before = FinishedFiles
     [void](Click 'Finish'); Start-Sleep 2
@@ -842,7 +863,7 @@ Section 'stop' {
 }
 
 Section 'photo' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'photo1.jpg')
+    [void](Start-Bugs $AllMedia); Check 'photo1.jpg opens' (Open-File 'photo1.jpg')
     [void](Tool 'Crop'); [void](Click 'Rotate')
     $saved = Finish 60
     if ($saved) { $s = ImageSize $saved; Check 'a turned photo saves turned' (($s[0] -eq 1200) -and ($s[1] -eq 1600)) "$($s[0])x$($s[1])" } else { Check 'the photo saves' $false }
@@ -865,11 +886,8 @@ Section 'collage' {
     [void](DragSlider 'Space between photos' 0.7); [void](DragSlider 'Rounded corners' 0.6)
     $bg = Find 'Background *'; if ($bg) { $c = Centre $bg; [BugsInput]::Click($c[0], $c[1]); Start-Sleep 1 }
     [void](Click 'Choose one'); Start-Sleep 1
-    $cancel = Find 'Cancel' 3
-    $below = if ($cancel) { $cancel.Current.BoundingRectangle.Y } else { 0 }
-    $sticker = Controls | Where-Object { try { $_.Current.Name -like 'Add sticker: *' -and $_.Current.BoundingRectangle.Y -gt $below } catch { $false } } | Select-Object -First 1
-    if (-not $sticker) { [BugsInput]::Scroll(1700, 600, -3); Start-Sleep 1; $sticker = Controls | Where-Object { try { $_.Current.Name -like 'Add sticker: *' -and $_.Current.BoundingRectangle.Y -gt $below } catch { $false } } | Select-Object -First 1 }
-    if ($sticker) { [void](ClickOn (Settle $sticker)); Start-Sleep 2 }
+    $sticker = BackdropSticker
+    if ($sticker) { [void](ClickOn $sticker); Start-Sleep 2 }
     Check 'a sticker can go behind the photos' (Exists 'Take it away')
     [void](Click 'Add text'); Start-Sleep 1
     $phrase = FindAll 'Add *' | Where-Object { $_.Current.Name -notin @('Add text', 'Add videos or photos') -and $_.Current.Name -notlike 'Add sticker:*' } | Select-Object -First 1
@@ -888,12 +906,12 @@ Section 'collage' {
     if ($saved) { $s = ImageSize $saved; Check 'a typed size saves at that size' (Near ($s[0] / $s[1]) 1 0.01) "$($s[0])x$($s[1])" } else { Check 'the typed size saves' $false }
     # Leaving with a change not saved asks first; Stay stays.
     [void](Click 'Shuffle the photos'); Start-Sleep 2
-    [void](Click 'Back to my photos'); Check 'leaving with a change not saved asks first' (Exists 'Stay')
+    PanelEnd; [void](Click 'Back to my photos'); Check 'leaving with a change not saved asks first' (Exists 'Stay')
     [void](Click 'Stay'); Check 'Stay keeps the collage' (Exists 'Collage photo 1')
 }
 
 Section 'header' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'clip.mp4')
+    [void](Start-Bugs $AllMedia); Check 'clip.mp4 opens' (Open-File 'clip.mp4')
     [void](Click 'Switch to dark mode'); Check 'dark mode switches on' (Exists 'Switch to light mode')
     [void](Click 'Switch to light mode'); Check 'and off' (Exists 'Switch to dark mode')
     [void](Click 'About BUGS!'); $about = Dialog 'About BUGS! Video Editor'
@@ -906,7 +924,7 @@ Section 'header' {
     [void](Tool 'Crop'); [void](Click 'Rotate')
     [void](Click 'Close')
     Check 'Close clears the screen' ((-not (Exists 'Rotate')) -and -not (Exists 'Play'))
-    [void](Open-File 'clip.mp4')
+    Check 'clip.mp4 opens' (Open-File 'clip.mp4')
     $saved = Finish
     if ($saved) { $p = Probe $saved; Check 'the change is still there when it opens again' (($p.Width -eq 360) -and ($p.Height -eq 640)) "$($p.Width)x$($p.Height)" } else { Check 'it saves after opening again' $false }
     # Closing BUGS! itself with a change not finished asks first.
@@ -969,7 +987,7 @@ Section 'usb' {
 Section 'touch' {
     # Levi's laptop has a touch screen. Each finger action is tried on its own; the mouse moves
     # between them, so one that fails does not spoil the next.
-    [void](Start-Bugs $AllMedia); [void](Open-File 'long.mp4')
+    [void](Start-Bugs $AllMedia); Check 'long.mp4 opens' (Open-File 'long.mp4')
     [void](Tap 'Sound'); Check 'a finger tap picks a tool' (Exists 'Clearer voices')
     [void](Click 'Trim')
     [void](Tap 'Starts at')
@@ -1020,7 +1038,7 @@ Section 'bugs' {
     $second = Shot 'bugs a moment later'
     $menu = [BugsInput]::SystemMenu((Hwnd))
     Check 'the title-bar menu has Turn off the bugs' ($menu -like '*Turn off the bugs*') $menu
-    [void](Open-File 'long.mp4'); [void](Click 'Play'); Start-Sleep 2
+    Check 'long.mp4 opens' (Open-File 'long.mp4'); [void](Click 'Play'); Start-Sleep 2
     Check 'BUGS! still plays and responds with bugs on screen' (Exists 'Pause'); [void](Click 'Pause')
     [void][BugsInput]::SysCommand((Hwnd), 0x0B10); Start-Sleep 3
     $ask = Dialog 'Turn off the bugs'
@@ -1037,7 +1055,7 @@ Section 'bugs' {
 
 
 Section 'drags' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'long.mp4')
+    [void](Start-Bugs $AllMedia); Check 'long.mp4 opens' (Open-File 'long.mp4')
     # The red box: its middle moves it, its edges move one end.
     [void](Tool 'Cut out'); [void](TypeInto 'From' '0:20'); [void](TypeInto 'To' '0:30')
     $f0 = Value 'From'; [void](DragBy 'Red box' 80 0); $f1 = Value 'From'; $t1 = Value 'To'
@@ -1080,7 +1098,7 @@ Section 'drags' {
 }
 
 Section 'options' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'clip.mp4')
+    [void](Start-Bugs $AllMedia); Check 'clip.mp4 opens' (Open-File 'clip.mp4')
     # Space in a time box is typed, it does not play.
     [void](Tool 'Trim'); [void](Click 'Starts at'); Keys ' '; Start-Sleep 1
     Check 'Space in a time box does not play' (-not (Exists 'Pause'))
@@ -1186,14 +1204,14 @@ Section 'collage2' {
     $saved = Finish 120
     Check 'the collage with all of that saves' ($saved -ne $null) $saved
     # Leaving with a change not saved asks, and Leave it leaves.
-    [void](Click 'Shuffle the photos')
-    [void](Click 'Back to my photos'); Check 'leaving asks first' (Exists 'Leave it')
+    [void](Click 'Shuffle the photos'); Start-Sleep 2
+    PanelEnd; [void](Click 'Back to my photos'); Check 'leaving asks first' (Exists 'Leave it')
     [void](Click 'Leave it'); Start-Sleep 2
     Check 'Leave it goes back to the photos' (Exists 'Make a collage')
 }
 
 Section 'undo' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'long.mp4')
+    [void](Start-Bugs $AllMedia); Check 'long.mp4 opens' (Open-File 'long.mp4')
     [void](Tool 'Crop'); $w0 = (Find 'Crop box').Current.BoundingRectangle.Width
     [void](Click 'Square'); $w1 = (Find 'Crop box').Current.BoundingRectangle.Width
     [void](Click 'Undo'); $w2 = (Find 'Crop box').Current.BoundingRectangle.Width
@@ -1226,11 +1244,11 @@ Section 'undo' {
 }
 
 Section 'files' {
-    [void](Start-Bugs $AllMedia); [void](Open-File 'clip.mp4')
+    [void](Start-Bugs $AllMedia); Check 'clip.mp4 opens' (Open-File 'clip.mp4')
     [void](Tool 'Picture'); [void](DragSlider 'Light:*' 0.85); $clipLight = NameOf 'Light:*'
-    [void](Open-File 'long.mp4'); [void](Tool 'Picture')
+    Check 'long.mp4 opens' (Open-File 'long.mp4'); [void](Tool 'Picture')
     Check 'another file opens without the first one changes' ((NameOf 'Light:*') -like '*as it was*') (NameOf 'Light:*')
-    [void](Open-File 'clip.mp4'); [void](Tool 'Picture')
+    Check 'clip.mp4 opens' (Open-File 'clip.mp4'); [void](Tool 'Picture')
     Check 'going back to the first file keeps its changes' ((NameOf 'Light:*') -eq $clipLight) "$clipLight -> $(NameOf 'Light:*')"
     $saved = Finish
     [void](Click 'Finished')
@@ -1302,7 +1320,7 @@ Section 'missing' {
 Section 'encoder' {
     # Levi's laptop has Intel graphics, so Finish tries its encoder first. This computer has none:
     # forced to try anyway, Finish must notice and save again with the normal encoder.
-    [void](Start-Bugs $AllMedia @{ BUGS_HARDWARE_ENCODER = '1' }); [void](Open-File 'clip.mp4')
+    [void](Start-Bugs $AllMedia @{ BUGS_HARDWARE_ENCODER = '1' }); Check 'clip.mp4 opens' (Open-File 'clip.mp4')
     [void](Tool 'Picture'); [void](DragSlider 'Light:*' 0.8)
     $saved = Finish 300
     if ($saved) { $p = Probe $saved; Check 'when the graphics encoder fails, Finish saves with the normal one' (($p.Video -eq 'h264') -and (Near $p.Duration 6 0.15)) "$($p.Video) $($p.Duration)" } else { Check 'Finish saves after the graphics encoder fails' $false }

@@ -207,9 +207,10 @@ jobs:
           path: build/installer/bugs-video-editor-setup.exe
           if-no-files-found: error
 
-  # The installer on a clean Windows machine, used the way Levi uses BUGS!: every Simple mode
+  # The installer on clean Windows machines, used the way Levi uses BUGS!: every Simple mode
   # feature with the mouse, a finger and the keyboard on a 1920 x 1080 screen at 150%, and every
-  # saved file checked. See scripts/bugs/windows-check/check.ps1.
+  # saved file checked. Four machines share the sections, so it takes about 15 minutes. A release
+  # is only drafted when all of it passes. See scripts/bugs/windows-check/check.ps1.
   check:
     needs: build
     runs-on: windows-latest
@@ -219,16 +220,12 @@ jobs:
       matrix:
         include:
           - name: part-1
-            touch: mouse
             sections: start,library,player,trim,cut,crop,originals
           - name: part-2
-            touch: mouse
             sections: hide,picture,sound,caption,text,savepicture,stop,photo,originals
           - name: part-3
-            touch: mouse
             sections: collage,collage2,header,options,originals
           - name: part-4
-            touch: mouse
             sections: usb,touch,bugs,drags,undo,files,dragdrop,heic,missing,encoder,originals
     steps:
       - uses: actions/checkout@v7
@@ -249,7 +246,7 @@ jobs:
 
       - name: Use every feature
         shell: powershell
-        run: scripts\bugs\windows-check\check.ps1 -Out C:\check -App C:\bugs -Touch '${{ matrix.touch }}' -Only '${{ matrix.sections }}'
+        run: scripts\bugs\windows-check\check.ps1 -Out C:\check -App C:\bugs -Only '${{ matrix.sections }}'
 
       - name: Keep the results
         if: always()

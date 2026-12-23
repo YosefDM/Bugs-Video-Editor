@@ -25,6 +25,8 @@ the last for fixes, and the first for big changes. Each release notes the Shotcu
 - Files went missing from Originals: the X on a tile took a file off the list at the first tap, with no way back. It now asks first.
 - A videos-only or photos-only filter stayed on when switching lists, so files looked gone. Each list now opens showing everything.
 - Files on a USB stick that came back as a different drive letter showed as Missing. BUGS! now finds them again.
+- With the USB stick taken out while BUGS! was open, its files still looked fine. They now show as Missing straight away, and come back when the stick goes back in.
+- The X that takes a file off the list only showed under the mouse pointer, so a finger could not reach it. It also shows on the tile of the file that is open.
 - 1.5× played at normal speed.
 - After **Finish** on a collage nothing seemed to happen. The list now shows Finished, with the new collage marked.
 

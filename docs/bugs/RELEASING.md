@@ -5,8 +5,8 @@ Everything runs in GitHub Actions. There are no secrets to set up.
 | Workflow | Runs when | What it does |
 |----------|-----------|--------------|
 | **CI** | Pull requests, pushes to `main` | Checks C++ formatting (`format`), builds on Linux and runs the Simple mode tests (`build-and-test`) |
-| **Build Windows installer** | By hand from the Actions tab, for each release, and on `main` every Monday and Thursday | Builds the installer and attaches it to the run |
-| **Release** | A tag like `v1.0.2` is pushed | Checks the tag matches `VERSION`, builds the installer and creates a draft GitHub Release |
+| **Build Windows installer** | By hand from the Actions tab, for each release, and on `main` every Monday and Thursday | Builds the installer, runs the tests on Windows, then installs it on four clean Windows machines and uses every Simple mode feature (`scripts/bugs/windows-check/check.ps1`), and attaches the installer and the results to the run |
+| **Release** | A tag like `v1.0.2` is pushed | Checks the tag matches `VERSION`, builds and checks the installer as above, and creates a draft GitHub Release only if every check passes |
 | **CodeQL** | Pull requests, pushes to `main`, weekly | Looks for security problems in the C++ code and the workflows (GitHub's default setup, not a file in the repo) |
 
 Dependabot opens pull requests when a GitHub Action the workflows use has a new version.
@@ -35,15 +35,15 @@ Release tags are the version with a `v`: `v1.1.0`. The Release workflow refuses 
 1. Make sure CI is green on `main`.
 2. Set the new version in `VERSION`, move the **Unreleased** notes in `CHANGELOG.md` under it, and merge that to `main` through a pull request.
 3. Tag the merge: `git tag -a v1.1.0 -m "BUGS! Video Editor 1.1.0" origin/main && git push origin v1.1.0`
-4. When the Release workflow finishes, open the draft under **Releases** and download the installer.
-5. Install it on a Windows machine and go through the checklist below.
+4. When the Release workflow finishes, the Windows check has passed. Its results, with a screenshot of every step, are in the run's `windows-check-*` artifacts.
+5. If there is a Windows machine at hand, go through the checklist below: it is what the automatic check cannot do.
 6. Publish the draft and send Levi the link to the release.
 
 If a release fails the checklist, delete the draft (the tag stays), fix the problem, and release the next version.
 
 ## Checklist on Windows
 
-Use a real iPhone HEVC video, an Android video, a video received through WhatsApp, and a HEIC photo.
+The automatic check covers every Simple mode feature on GitHub's Windows machines. These need a real computer, real files or a person: a real iPhone HEVC video, an Android video, a video received through WhatsApp, sound from speakers, a real touch screen, and the Intel graphics encoder that Levi's laptop uses for Finish (GitHub's machines have none, so the check only proves the fallback).
 
 - [ ] The installer runs without administrator rights and the app opens to the welcome screen
 - [ ] The taskbar and title bar show the BUGS! icon

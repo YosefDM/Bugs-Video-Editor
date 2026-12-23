@@ -44,22 +44,33 @@ public static class BugsInput
         mouse_event(LeftUp, 0, 0, 0, UIntPtr.Zero);
     }
 
-    // As a hand drags a file: press, hold a moment, start moving slowly, then carry it over.
+    // As a hand drags a file: press, hold a moment, start moving slowly, then carry it over. The
+    // moves are real mouse input, which Windows' drag and drop follows.
+    const uint MoveFlag = 0x0001, AbsoluteFlag = 0x8000;
+    static void MoveTo(int x, int y)
+    {
+        int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+        mouse_event(MoveFlag | AbsoluteFlag, x * 65535 / Math.Max(1, w - 1), y * 65535 / Math.Max(1, h - 1), 0, UIntPtr.Zero);
+    }
     public static void DragSlowly(int x1, int y1, int x2, int y2)
     {
         SetCursorPos(x1, y1);
+        MoveTo(x1, y1);
         Thread.Sleep(300);
         mouse_event(LeftDown, 0, 0, 0, UIntPtr.Zero);
         Thread.Sleep(400);
         for (int i = 1; i <= 10; i++) {
-            SetCursorPos(x1 + i, y1 + i);
+            MoveTo(x1 + i, y1 + i);
             Thread.Sleep(40);
         }
         for (int i = 1; i <= 80; i++) {
-            SetCursorPos(x1 + 10 + (x2 - x1 - 10) * i / 80, y1 + 10 + (y2 - y1 - 10) * i / 80);
+            MoveTo(x1 + 10 + (x2 - x1 - 10) * i / 80, y1 + 10 + (y2 - y1 - 10) * i / 80);
             Thread.Sleep(25);
         }
-        Thread.Sleep(600);
+        for (int i = 0; i < 6; i++) {
+            MoveTo(x2 + (i % 2), y2);
+            Thread.Sleep(100);
+        }
         mouse_event(LeftUp, 0, 0, 0, UIntPtr.Zero);
     }
 

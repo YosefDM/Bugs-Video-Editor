@@ -55,21 +55,6 @@ const int kNarrowWindow = 1100;
 const int kNarrowSideWidth = 240;
 const int kControlsHeight = 190; // room above the strip for the playhead's handle
 
-// TEMPORARY, for comparing on Windows: BUGS_TOUCH=native leaves touch to Qt Quick, =off has the
-// views refuse it (as in 1.2.0's first test build), and BUGS_TOUCH_LOG=1 logs where each touch
-// and mouse event goes.
-enum class TouchMode { Mouse, Native, Off };
-TouchMode touchMode()
-{
-    const QByteArray mode = qgetenv("BUGS_TOUCH");
-    return mode == "native" ? TouchMode::Native : mode == "off" ? TouchMode::Off : TouchMode::Mouse;
-}
-bool touchLog()
-{
-    static const bool on = !qgetenv("BUGS_TOUCH_LOG").isEmpty();
-    return on;
-}
-
 QDir simpleQmlDir()
 {
     QDir dir = QmlUtilities::qmlDir();
@@ -189,7 +174,7 @@ QQuickWidget *SimpleModeWidget::addView(const QString &fileName)
     // Keeps keyboard focus on the page unless a text box wants it.
     view->setFocusPolicy(Qt::ClickFocus);
     // Touch is taken so that touchAsMouse() sees it.
-    view->setAttribute(Qt::WA_AcceptTouchEvents, touchMode() != TouchMode::Off);
+    view->setAttribute(Qt::WA_AcceptTouchEvents, true);
     m_views << view;
     return view;
 }
@@ -249,9 +234,9 @@ void SimpleModeWidget::enter(QWidget *videoWidget)
     video->setClearColor(QColor(0x0B, 0x0C, 0x0E));
     video->quickWindow()->setColor(QColor(0x0B, 0x0C, 0x0E));
     m_videoWidget->installEventFilter(this);
-    // As for the other views: a finger drags the crop box and the words like the mouse does.
+    // As for the other views: a finger drags the crop box and the words as the mouse does.
     m_videoAcceptedTouch = video->testAttribute(Qt::WA_AcceptTouchEvents);
-    video->setAttribute(Qt::WA_AcceptTouchEvents, touchMode() != TouchMode::Off);
+    video->setAttribute(Qt::WA_AcceptTouchEvents, true);
 
     qApp->installEventFilter(this);
     show();
@@ -282,39 +267,7 @@ void SimpleModeWidget::leave()
 
 bool SimpleModeWidget::eventFilter(QObject *watched, QEvent *event)
 {
-    if (touchLog()) {
-        switch (event->type()) {
-        case QEvent::TouchBegin:
-        case QEvent::TouchUpdate:
-        case QEvent::TouchEnd:
-        case QEvent::TouchCancel: {
-            auto *touch = static_cast<QTouchEvent *>(event);
-            LOG_INFO() << "touch" << event->type() << watched->metaObject()->className()
-                       << watched->objectName() << "points" << touch->points().size()
-                       << (touch->points().isEmpty() ? QPointF()
-                                                     : touch->points().first().position())
-                       << "accepted" << event->isAccepted() << "spontaneous"
-                       << event->spontaneous();
-            break;
-        }
-        case QEvent::MouseButtonPress:
-        case QEvent::MouseButtonRelease:
-        case QEvent::MouseButtonDblClick: {
-            auto *mouse = static_cast<QMouseEvent *>(event);
-            LOG_INFO() << "mouse" << event->type() << watched->metaObject()->className()
-                       << watched->objectName() << mouse->position() << "source" << mouse->source()
-                       << "device" << mouse->pointingDevice()->name() << "spontaneous"
-                       << event->spontaneous();
-            break;
-        }
-        case QEvent::FocusIn:
-            LOG_INFO() << "focus in" << watched->metaObject()->className() << watched->objectName();
-            break;
-        default:
-            break;
-        }
-    }
-    if (m_active && touchMode() == TouchMode::Mouse) {
+    if (m_active) {
         switch (event->type()) {
         case QEvent::TouchBegin:
         case QEvent::TouchUpdate:
@@ -325,12 +278,6 @@ bool SimpleModeWidget::eventFilter(QObject *watched, QEvent *event)
                 return touchAsMouse(view, static_cast<QTouchEvent *>(event));
             break;
         }
-        default:
-            break;
-        }
-    }
-    if (m_active) {
-        switch (event->type()) {
         case QEvent::ShortcutOverride:
             // Advanced's hundreds of keyboard shortcuts must not act on its hidden timeline.
             event->accept();
