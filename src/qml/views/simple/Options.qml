@@ -2377,6 +2377,12 @@ Rectangle {
                     }
                 }
             }
+
+            // Room below the last option, so it is not pressed against the window's edge and the
+            // taskbar under it, where a finger can easily miss it.
+            Item {
+                Layout.preferredHeight: 24
+            }
         }
     }
 

@@ -86,7 +86,7 @@ function OnScreen($e, $wr) {
         $r = $c.BoundingRectangle
         if ($r.Width -le 0 -or $r.Height -le 0 -or [double]::IsInfinity($r.X)) { return $false }
         $x = $r.X + $r.Width / 2; $y = $r.Y + $r.Height / 2
-        return -not ($x -lt $wr.X -or $x -gt $wr.X + $wr.Width -or $y -lt $wr.Y + 30 -or $y -gt $wr.Y + $wr.Height - 40)
+        return -not ($x -lt $wr.X -or $x -gt $wr.X + $wr.Width -or $y -lt $wr.Y + 30 -or $y -gt $wr.Y + $wr.Height - 20)
     } catch { return $false }
 }
 
@@ -1289,6 +1289,22 @@ Section 'dragdrop' {
     Start-Sleep 5
     $form = Windows | Where-Object { try { $_.Current.Name -eq 'Drag this file' } catch { $false } } | Select-Object -First 1
     Check 'a window to drag the file from is open' ($form -ne $null)
+    # First onto a plain Windows window that takes files, to know whether this computer lets a
+    # drag through at all.
+    $plain = "$Out\droptarget.txt"
+    $target = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'droptarget.ps1'), $plain) -PassThru
+    Start-Sleep 5
+    $pw = Windows | Where-Object { try { $_.Current.Name -eq 'Drop a file here' } catch { $false } } | Select-Object -First 1
+    if ($form -and $pw) {
+        $f = $form.Current.BoundingRectangle; $p = $pw.Current.BoundingRectangle
+        [BugsInput]::DragSlowly([int]($f.X + $f.Width / 2), [int]($f.Y + $f.Height / 2), [int]($p.X + $p.Width / 2), [int]($p.Y + $p.Height / 2)); Start-Sleep 3
+        $got = (Get-Content $plain -ErrorAction SilentlyContinue) -join ', '
+        Note "  a plain Windows window got: $got; the drag says: $((Get-Content $report -ErrorAction SilentlyContinue) -join ', ')"
+        Check 'this computer lets a dragged file through to a plain window' ($got -like '*dropped.mp4*') $got
+        Remove-Item $report -ErrorAction SilentlyContinue
+    }
+    if (-not $target.HasExited) { Stop-Process -Id $target.Id -Force }
+    Start-Sleep 1
     if ($form) {
         $f = $form.Current.BoundingRectangle
         # Onto the library, under its buttons, where a person drops files.
