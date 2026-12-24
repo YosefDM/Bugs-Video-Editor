@@ -21,6 +21,16 @@ Shotcut.VuiBase {
         drop.accept();
     }
 
+    // Where the picture is, for screen readers and the Windows check. It takes no input.
+    Item {
+        x: root.frameX
+        y: root.frameY
+        width: root.frameW
+        height: root.frameH
+        Accessible.role: Accessible.Graphic
+        Accessible.name: "The picture"
+    }
+
     // With no file open, the player can still hold the last picture it showed, or the full
     // editor's black frame after Back to Simple. Cover it with the plain background.
     Rectangle {
@@ -79,6 +89,8 @@ Shotcut.VuiBase {
         Rectangle {
             id: box
 
+            Accessible.role: Accessible.Grip
+            Accessible.name: "Crop box"
             x: root.cropX
             y: root.cropY
             width: root.cropW
@@ -151,6 +163,9 @@ Shotcut.VuiBase {
                 id: corner
 
                 required property var modelData
+
+                Accessible.role: Accessible.Grip
+                Accessible.name: "Crop corner " + (modelData.ySide ? "bottom " : "top ") + (modelData.xSide ? "right" : "left")
 
                 x: root.cropX + (modelData.xSide ? root.cropW : 0) - 22
                 y: root.cropY + (modelData.ySide ? root.cropH : 0) - 22
@@ -233,6 +248,8 @@ Shotcut.VuiBase {
         Rectangle {
             id: hideBox
 
+            Accessible.role: Accessible.Grip
+            Accessible.name: "Hide box"
             x: hideLayer.ax
             y: hideLayer.ay
             width: hideLayer.aw
@@ -277,6 +294,9 @@ Shotcut.VuiBase {
                 id: hideCorner
 
                 required property var modelData
+
+                Accessible.role: Accessible.Grip
+                Accessible.name: "Hide corner " + (modelData.ySide ? "bottom " : "top ") + (modelData.xSide ? "right" : "left")
 
                 // Inside the box, so a whole-picture box still has corners to grab.
                 x: hideLayer.ax + (modelData.xSide ? hideLayer.aw - width : 0)
@@ -337,6 +357,9 @@ Shotcut.VuiBase {
                 required property int index
                 readonly property var modelData: simple.labels[index] || ({ index: index, text: "", x: 0.5, y: 0.5, size: 1, color: "#FFFFFF", family: "Inter" })
                 readonly property bool selected: modelData.index === simple.selectedLabel
+
+                Accessible.role: Accessible.Grip
+                Accessible.name: "Words on the picture: " + modelData.text
                 readonly property int px: Math.max(8, Math.round(simple.labelFontFraction(modelData.size) * labelLayer.shorter))
 
                 width: words.implicitWidth

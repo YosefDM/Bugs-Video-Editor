@@ -57,6 +57,23 @@ Rectangle {
             border.color: root.t.accent
         }
 
+        // Where each photo is, for screen readers and the Windows check. They take no input.
+        Repeater {
+            model: simple.collageCells
+
+            delegate: Item {
+                required property var modelData
+                required property int index
+
+                x: collage.shownX + modelData.x * collage.paintedWidth
+                y: collage.shownY + modelData.y * collage.paintedHeight
+                width: modelData.w * collage.paintedWidth
+                height: modelData.h * collage.paintedHeight
+                Accessible.role: Accessible.Graphic
+                Accessible.name: "Collage photo " + (index + 1)
+            }
+        }
+
         // Tap to select or swap. Drag the selected photo to move it in its frame; the wheel zooms it.
         MouseArea {
             id: photoArea
@@ -130,6 +147,9 @@ Rectangle {
 
                     required property int index
                     readonly property var d: simple.collageItems[index] || null
+
+                    Accessible.role: Accessible.Grip
+                    Accessible.name: "On the collage: " + (d ? (d.kind === "text" ? d.text : "sticker " + d.sticker) : "")
                     readonly property real centerX: d ? d.x * itemLayer.width : 0
                     readonly property real centerY: d ? d.y * itemLayer.height : 0
 

@@ -18,6 +18,7 @@
 #ifndef SIMPLEMODEWIDGET_H
 #define SIMPLEMODEWIDGET_H
 
+#include <QPointer>
 #include <QWidget>
 
 class QQuickWidget;
@@ -26,6 +27,8 @@ class SimpleController;
 
 // The Simple mode screen. It sits over the whole main window and borrows the one video widget
 // from the player while it is showing, so Advanced keeps working untouched behind it.
+class QTouchEvent;
+
 class SimpleModeWidget : public QWidget
 {
     Q_OBJECT
@@ -52,6 +55,8 @@ private:
     void updateCollageView();
     // True when a key pressed in this Simple mode panel should play, step or undo.
     bool isPlayerKeyFor(QObject *watched) const;
+    // A finger on Simple mode's views works exactly as the mouse does: see the .cpp.
+    bool touchAsMouse(QWidget *view, QTouchEvent *touch);
 
     SimpleController *m_controller;
     QVBoxLayout *m_centerLayout;
@@ -65,6 +70,8 @@ private:
     QQuickWidget *m_options{nullptr};
     bool m_active{false};
     bool m_videoAcceptedTouch{true}; // restored when Advanced gets the video widget back
+    QPointer<QWidget> m_touchView;   // where the finger now down went down
+    int m_touchId{-1};
 };
 
 #endif // SIMPLEMODEWIDGET_H

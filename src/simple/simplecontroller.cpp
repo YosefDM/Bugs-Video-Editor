@@ -229,8 +229,19 @@ void SimpleController::findMovedOriginals()
             break;
         }
     }
+    // A USB stick taken out or put back: the tiles show Missing, or stop showing it, straight
+    // away rather than the next time the list happens to be redrawn.
+    QSet<QString> missing;
+    for (const auto &path : std::as_const(m_originals)) {
+        if (!QFileInfo::exists(path))
+            missing.insert(path);
+    }
+    const bool missingChanged = missing != m_missingOriginals;
+    m_missingOriginals = missing;
     if (anyMoved) {
         saveLibrary();
+        emit libraryChanged();
+    } else if (missingChanged) {
         emit libraryChanged();
     }
     // The open file was the one gone missing: show it from where it is now.
@@ -3495,6 +3506,13 @@ void SimpleController::afterSaved(const QString &path, const QString &message)
 
 void SimpleController::detectHardwareEncoder()
 {
+    // For the Windows check: BUGS_HARDWARE_ENCODER=1 uses the graphics card's encoder without
+    // trying it first, so a computer without one shows that Finish falls back to x264.
+    const QByteArray forced = qgetenv("BUGS_HARDWARE_ENCODER");
+    if (!forced.isEmpty()) {
+        m_hardwareEncoder = forced == "1" ? 1 : 0;
+        return;
+    }
     QPointer<SimpleController> self(this);
     (void) QtConcurrent::run([self]() {
         // A very short test encode. If the laptop's graphics can't do it, Finish uses x264.

@@ -93,6 +93,7 @@ public:
     bool keyframesDockIsVisible() const;
     Player *player() const { return m_player; }
     bool isSimpleMode() const;
+    void fitToScreen();
     void enterSimpleMode();
     void enterAdvancedMode();
     void backToSimpleMode();

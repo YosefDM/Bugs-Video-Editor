@@ -154,7 +154,42 @@ jobs:
 
       - name: Build BUGS!
         shell: msys2 {0}
+        env:
+          SHOTCUT_BUILD_TESTS: 'ON'
         run: BUGS_PART=app bash scripts/build-shotcut-msys2.sh
+
+      # Simple mode's tests, built with the app above and run with the libraries that ship: they
+      # save real videos and pictures with every tool and check them. Run from the package folder
+      # so they find MLT, Qt's plugins, melt and ffmpeg as the app does, then taken out before
+      # packing.
+      - name: Run the tests on Windows
+        shell: msys2 {0}
+        timeout-minutes: 40
+        run: |
+          PACKAGE="$(pwd)/build/Shotcut"
+          TESTS="test_simple_edit test_collage test_bugs_mode test_simple_pipeline"
+          for t in $TESTS; do cp ~/build/src/shotcut/tests/$t.exe "$PACKAGE/"; done
+          export PATH="$PACKAGE:$PATH"
+          cd "$PACKAGE"
+          failed=""
+          for t in $TESTS; do
+            echo "::group::$t"
+            ./$t.exe -o "../$t.txt,txt" -o -,txt || failed="$failed $t"
+            echo "::endgroup::"
+          done
+          for t in $TESTS; do rm -f "$PACKAGE/$t.exe"; done
+          if [ -n "$failed" ]; then
+            echo "::error::Failed on Windows:$failed"
+            exit 1
+          fi
+
+      - name: Keep the test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-test-results
+          path: build/test_*.txt
+          if-no-files-found: ignore
 
       # The runner's own Inno Setup. Packing takes a few minutes; anything longer is a hang.
       - name: Build the installer
@@ -171,3 +206,52 @@ jobs:
           name: windows-installer
           path: build/installer/bugs-video-editor-setup.exe
           if-no-files-found: error
+
+  # The installer on clean Windows machines, used the way Levi uses BUGS!: every Simple mode
+  # feature with the mouse, a finger and the keyboard on a 1920 x 1080 screen at 150%, and every
+  # saved file checked. Four machines share the sections, so it takes about 15 minutes. A release
+  # is only drafted when all of it passes. See scripts/bugs/windows-check/check.ps1.
+  check:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: part-1
+            sections: start,library,player,trim,cut,crop,originals
+          - name: part-2
+            sections: hide,picture,sound,caption,text,savepicture,stop,photo,originals
+          - name: part-3
+            sections: collage,collage2,header,options,originals
+          - name: part-4
+            sections: usb,touch,bugs,drags,undo,files,dragdrop,heic,missing,encoder,originals
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          sparse-checkout: scripts/bugs/windows-check
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installer
+          path: installer
+
+      - name: Install
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath installer\bugs-video-editor-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\bugs'
+          if (-not (Test-Path C:\bugs\bugs-video-editor.exe)) { throw 'BUGS! did not install' }
+
+      - name: Use every feature
+        shell: powershell
+        run: scripts\bugs\windows-check\check.ps1 -Out C:\check -App C:\bugs -Only '${{ matrix.sections }}'
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-check-${{ matrix.name }}
+          path: C:\check
+          if-no-files-found: ignore
