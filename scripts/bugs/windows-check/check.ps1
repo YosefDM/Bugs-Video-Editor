@@ -55,6 +55,12 @@ function Check([string]$name, $ok, [string]$detail = '') {
     Note ("{0} [{1}] {2} {3}" -f $(if ($pass) { 'PASS' } else { 'FAIL' }), $script:section, $name, $detail)
 }
 
+function Skip([string]$name, [string]$why) {
+    [void]$script:results.Add([pscustomobject]@{
+        Section = $script:section; Check = $name; Pass = $null; Detail = $why; Shot = '' })
+    Note ("SKIP [{0}] {1} {2}" -f $script:section, $name, $why)
+}
+
 # ---------------------------------------------------------------- finding controls
 
 $auto = [System.Windows.Automation.AutomationElement]
@@ -449,7 +455,11 @@ function Opened([string]$name, [int]$wait = 60) {
     return $false
 }
 
-function Tool([string]$name) { return Click $name }
+function Tool([string]$name) {
+    $ok = Click $name
+    if (-not $ok) { Check "the $name tool is there" $false }
+    return $ok
+}
 
 # ---------------------------------------------------------------- saved files
 
@@ -878,9 +888,9 @@ Section 'photo' {
     [void](Tool 'Crop'); [void](Click 'Rotate')
     $saved = Finish 60
     if ($saved) { $s = ImageSize $saved; Check 'a turned photo saves turned' (($s[0] -eq 1200) -and ($s[1] -eq 1600)) "$($s[0])x$($s[1])" } else { Check 'the photo saves' $false }
-    [void](Tool 'Picture'); [void](DragSlider 'Light:*' 0.8)
+    [void](Tool 'Lighter'); [void](DragSlider 'Light:*' 0.8)
     $saved = Finish 60
-    Check 'a lighter photo saves' ($saved -ne $null) $saved
+    if ($saved) { $a = Brightness "$Media\photo1.jpg" 0; $b = Brightness $saved 0; Check 'a lighter photo saves lighter' ($b -gt $a + 12) "$a -> $b" } else { Check 'a lighter photo saves' $false }
 }
 
 Section 'collage' {
@@ -1218,7 +1228,7 @@ Section 'collage2' {
     [void](Click 'Shuffle the photos'); Start-Sleep 2
     PanelEnd; [void](Click 'Back to my photos'); Check 'leaving asks first' (Exists 'Leave it')
     [void](Click 'Leave it'); Start-Sleep 2
-    Check 'Leave it goes back to the photos' (Exists 'Make a collage')
+    Check 'Leave it leaves the collage' (-not (Exists 'Collage photo 1'))
 }
 
 Section 'undo' {
@@ -1300,12 +1310,13 @@ Section 'dragdrop' {
         [BugsInput]::DragSlowly([int]($f.X + $f.Width / 2), [int]($f.Y + $f.Height / 2), [int]($p.X + $p.Width / 2), [int]($p.Y + $p.Height / 2)); Start-Sleep 3
         $got = (Get-Content $plain -ErrorAction SilentlyContinue) -join ', '
         Note "  a plain Windows window got: $got; the drag says: $((Get-Content $report -ErrorAction SilentlyContinue) -join ', ')"
-        Check 'this computer lets a dragged file through to a plain window' ($got -like '*dropped.mp4*') $got
+        $script:dragsWork = $got -like '*dropped.mp4*'
+        if (-not $script:dragsWork) { Skip 'dragging a file onto BUGS!' "this computer does not let a drag through even to a plain Windows window ($got)" }
         Remove-Item $report -ErrorAction SilentlyContinue
     }
     if (-not $target.HasExited) { Stop-Process -Id $target.Id -Force }
     Start-Sleep 1
-    if ($form) {
+    if ($form -and $script:dragsWork) {
         $f = $form.Current.BoundingRectangle
         # Onto the library, under its buttons, where a person drops files.
         $add = Find 'Add videos or photos' 3
@@ -1371,16 +1382,17 @@ Stop-Bugs
 
 # ---------------------------------------------------------------- the report
 
-$passed = @($script:results | Where-Object { $_.Pass }).Count
-$failed = @($script:results | Where-Object { -not $_.Pass })
-$lines = @("# BUGS! on Windows", "", "$passed passed, $($failed.Count) failed, on a $([BugsInput]::ScreenSize()) screen at 150%.", "")
+$passed = @($script:results | Where-Object { $_.Pass -eq $true }).Count
+$failed = @($script:results | Where-Object { $_.Pass -eq $false })
+$skipped = @($script:results | Where-Object { $_.Pass -eq $null }).Count
+$lines = @("# BUGS! on Windows", "", "$passed passed, $($failed.Count) failed, $skipped could not be tried on this computer, on a $([BugsInput]::ScreenSize()) screen at 150%.", "")
 $current = ''
 foreach ($r in $script:results) {
     if ($r.Section -ne $current) { $current = $r.Section; $lines += ""; $lines += "## $current"; $lines += "" }
-    $lines += ("- {0} {1}{2} ({3})" -f $(if ($r.Pass) { 'PASS' } else { '**FAIL**' }), $r.Check, $(if ($r.Detail) { ": " + $r.Detail } else { '' }), $r.Shot)
+    $lines += ("- {0} {1}{2} ({3})" -f $(if ($r.Pass -eq $null) { 'SKIP' } elseif ($r.Pass) { 'PASS' } else { '**FAIL**' }), $r.Check, $(if ($r.Detail) { ": " + $r.Detail } else { '' }), $r.Shot)
 }
 $lines | Out-File -Encoding utf8 "$Out\results.md"
 Copy-Item $LogFile "$Out\shotcut-log.txt" -ErrorAction SilentlyContinue
-Note "$passed passed, $($failed.Count) failed"
+Note "$passed passed, $($failed.Count) failed, $skipped skipped"
 if ($failed.Count -gt 0) { exit 1 }
 exit 0

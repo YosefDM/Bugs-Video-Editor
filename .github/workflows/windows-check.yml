@@ -1,0 +1,72 @@
+# TEMPORARY, while the Windows check is being written: runs the check again on the newest
+# installer built from this branch whenever the check's script changes, without a new build.
+name: Windows check
+on:
+  push:
+    branches: [bugs/windows-checks]
+    paths: ['scripts/bugs/windows-check/**', '.github/workflows/windows-check.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: part-1
+            sections: start,library,player,trim,cut,crop,originals
+          - name: part-2
+            sections: hide,picture,sound,caption,text,savepicture,stop,photo,originals
+          - name: part-3
+            sections: collage,collage2,header,options,originals
+          - name: part-4
+            sections: usb,touch,bugs,drags,undo,files,dragdrop,heic,missing,encoder,originals
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          sparse-checkout: scripts/bugs/windows-check
+
+      # The installer a build still running is making, if there is one, or else the newest.
+      - name: Get the newest installer from this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $repo = $env:GITHUB_REPOSITORY
+          $started = (Get-Date).ToUniversalTime()
+          $deadline = $started.AddMinutes(45)
+          while ($true) {
+            $building = gh run list --repo $repo --branch bugs/windows-checks --workflow build-windows.yml --status in_progress --json databaseId --jq '.[].databaseId'
+            $artifacts = (gh api "repos/$repo/actions/artifacts?name=windows-installer&per_page=30" | ConvertFrom-Json).artifacts |
+              Where-Object { $_.workflow_run.head_branch -eq 'bugs/windows-checks' -and -not $_.expired } | Sort-Object created_at -Descending
+            $newest = $artifacts | Select-Object -First 1
+            $fresh = $newest -and ([datetime]$newest.created_at).ToUniversalTime() -gt $started.AddMinutes(-2)
+            if ($fresh -or (-not $building -and $newest)) { break }
+            if ((Get-Date).ToUniversalTime() -gt $deadline) { throw 'No installer in time' }
+            Write-Host "waiting for the build to make its installer..."
+            Start-Sleep 30
+          }
+          Write-Host "installer from run $($newest.workflow_run.id), made $($newest.created_at)"
+          gh run download $newest.workflow_run.id --repo $repo -n windows-installer -D installer
+
+      - name: Install
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath installer\bugs-video-editor-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\bugs'
+          if (-not (Test-Path C:\bugs\bugs-video-editor.exe)) { throw 'BUGS! did not install' }
+
+      - name: Use every feature
+        shell: powershell
+        run: scripts\bugs\windows-check\check.ps1 -Out C:\check -App C:\bugs -Only '${{ matrix.sections }}'
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-check-${{ matrix.name }}
+          path: C:\check
+          if-no-files-found: ignore
