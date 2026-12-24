@@ -64,7 +64,7 @@ The automatic check covers every Simple mode feature on GitHub's Windows machine
 
 ## Good to know
 
-- The Windows build compiles FFmpeg, MLT and other libraries from source. They are cached between builds, so a release takes about 20 minutes. When the cache is missing, such as after MSYS2 updates a library they use, it takes about 90 minutes and refills the cache. The scheduled runs on `main` keep it ready, because GitHub only shares caches made on `main` with release tags and drops caches unused for 7 days.
+- The Windows build compiles FFmpeg, MLT and other libraries from source. They are cached between builds, so a release takes about 25 minutes: about 10 to build and run the tests, then about 12 for the Windows check. When the cache is missing, such as after MSYS2 updates a library they use, the build takes about an hour more and refills the cache; 1.2.0 took 76 minutes in all. The scheduled runs on `main` keep it ready, because GitHub only shares caches made on `main` with release tags and drops caches unused for 7 days.
 - The installer step stops after 15 minutes, and the whole job after 350, so a stuck build fails rather than running for hours.
 - The installer is built with the Inno Setup that comes with GitHub's Windows runner. `packaging/windows/shotcut.iss` works with Inno Setup 6.5 and later as well as older 6.x versions.
 - The installer is not code signed, so Windows SmartScreen warns on first run until it is. Choose **More info**, then **Run anyway**.

@@ -33,7 +33,9 @@ Open an issue with the **Feature idea** template and describe what you were tryi
    Xvfb :99 &   # the tests need a display
    ctest --test-dir build/dev -R simple --output-on-failure
    ```
-   Add a test for what you change. `tests/test_simple_edit.cpp` covers the edit model, `tests/test_collage.cpp` the collage layout, and `tests/test_simple_pipeline.cpp` saves real files and checks them.
+   Add a test for what you change. `tests/test_simple_edit.cpp` covers the edit model, `tests/test_collage.cpp` the collage layout, `tests/test_bugs_mode.cpp` Bugs mode's rules, and `tests/test_simple_pipeline.cpp` saves real files and checks them.
+
+   Every Windows build also uses the installed app on clean Windows machines (`scripts/bugs/windows-check/check.ps1`). It finds controls by their QML `Accessible.name`, so give anything new that can be tapped a name, and add a check for a new feature there.
 4. **Format** C++ with `clang-format-14 -i <files>` (the setup script installs it). CI checks this, and uses version 14 exactly.
 5. **Open a pull request** against `main`, from a branch named `bugs/<topic>`. CI checks the formatting, builds and tests it, and CodeQL scans it. It can be merged once CI passes and the maintainer has looked at it. A first-time contributor's CI waits for the maintainer's approval before it runs.
 
