@@ -27,6 +27,8 @@ the last for fixes, and the first for big changes. Each release notes the Shotcu
 - Files on a USB stick that came back as a different drive letter showed as Missing. BUGS! now finds them again.
 - With the USB stick taken out while BUGS! was open, its files still looked fine. They now show as Missing straight away, and come back when the stick goes back in.
 - The X that takes a file off the list only showed under the mouse pointer, so a finger could not reach it. It also shows on the tile of the file that is open.
+- On a 1920 × 1080 screen at 150%, as on Levi's laptop, the window could open taller than the room above the taskbar, hiding the last options of a tool such as **Remove this text**. It now fills the screen when it does not fit, and the options end with some room to tap.
+- An iPhone photo sometimes showed in Originals but did not open. It now opens every time.
 - 1.5× played at normal speed.
 - After **Finish** on a collage nothing seemed to happen. The list now shows Finished, with the new collage marked.
 
