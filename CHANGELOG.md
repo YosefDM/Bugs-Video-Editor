@@ -5,6 +5,10 @@ the last for fixes, and the first for big changes. Each release notes the Shotcu
 
 ## Unreleased
 
+## 1.2.0
+
+Built on Shotcut 26.9.27. Every feature was tried on Windows before release, and every Windows build now checks them again on its own.
+
 ### Added
 - **Bugs mode**, on Levi's laptop only. During seder (Sunday to Thursday, 10 am to 1 pm and 4 to 6:30 pm), or once BUGS! has been in use for three hours in a day, real bugs crawl over the window and now and then a spider jumps out. Clicks go straight through them. **Turn off the bugs…** in the title-bar menu (right-click the title bar) asks for a code from Yosef.
 - **Hide**: black out or blur the picture for a few seconds while the sound keeps playing, such as when the camera turns to the ladies during a speech. It covers the whole picture, or only a box drawn over the part to hide. Black takes that part right out.
