@@ -17,14 +17,19 @@ A simple, friendly video and photo editor for Windows. Open a video or photo, fi
 | Tool | What it does |
 |------|--------------|
 | **Trim** | Cut off the start or end by dragging the handles on the filmstrip, or type exact times. |
-| **Cut out** | Remove one or more parts from the middle of a video. The rest joins up seamlessly. |
+| **Cut out** | Remove one or more parts from the middle of a video. **Watch it without this part** plays across the join first, and the rest joins up seamlessly. |
+| **Hide** | Black out or blur the whole picture, or just a box drawn over part of it, for a few seconds while the sound plays on. |
 | **Crop** | Square, 9:16, 16:9, 4:5 or free shapes, plus rotate and flip. Works on videos and photos. |
+| **Picture** | Make a video or photo lighter or darker. **Clean up an old tape** shows the last good picture where a VCR tape tears into lines, calms the fuzz and brings back the colours. |
+| **Sound** | Up to four times louder without crackling, **Clearer voices**, and **Take out static** for hiss and hum. |
 | **Caption** | Put a name or title across the bottom, in one of three styles. |
 | **Text** | Put words anywhere, such as names next to people, in six fonts, ten colours and three sizes. |
 | **Save picture** | Save any moment of a video as a full-quality photo with one click. |
-| **Collage** | Pick several photos and get a neat layout. Shuffle for another, tap two photos to swap them. |
+| **Collage** | Pick one or more photos and get a neat layout in one of three styles. Zoom and move each photo, add words and stickers, cut it into a heart, circle or star, put a sticker behind the photos, and save it at a print size such as 4 × 6, or any size typed in inches. |
 
 **Finish** saves the result as an MP4 that plays anywhere and shares easily, including on WhatsApp. Photos are saved as JPG or PNG.
+
+Watch at 1.5×, 2× or 3× to find a moment faster; voices keep their own pitch. On a touch screen, a finger does everything the mouse does.
 
 It opens videos from iPhones (including HEVC and HDR) and Android phones, videos received through WhatsApp, older formats, and JPG, PNG and HEIC photos. Light and dark mode are both built in.
 
@@ -58,7 +63,7 @@ Windows may show a SmartScreen warning the first time, because the installer is 
 | What changed in each version | [`CHANGELOG.md`](CHANGELOG.md) |
 | Reporting a security problem | [`SECURITY.md`](SECURITY.md) |
 
-Set up a Linux development build with `scripts/bugs/setup-dev-linux.sh`, or build on Windows with `scripts/bugs/build-windows.ps1`. Every pull request is checked by CI and scanned by CodeQL, and pushing a `v1.2.3` tag that matches the `VERSION` file builds the Windows installer and drafts a release.
+Set up a Linux development build with `scripts/bugs/setup-dev-linux.sh`, or build on Windows with `scripts/bugs/build-windows.ps1`. Every pull request is checked by CI and scanned by CodeQL. Every Windows build runs the tests on Windows, then installs BUGS! on clean Windows machines and uses every feature the way a person would (`scripts/bugs/windows-check/`). Pushing a `v1.2.3` tag that matches the `VERSION` file builds the Windows installer and drafts a release, but only once all of those checks pass.
 
 ## License
 
